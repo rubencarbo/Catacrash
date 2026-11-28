@@ -597,7 +597,7 @@ export class World {
     if (!g) return;
     const sel = gid === selId;
     const always = !!g.userData.always;
-    g.visible = always || sel;
+    g.visible = (always || sel) && this.layers.positions;
     g.traverse((c) => {
       if (c instanceof CSS2DObject) c.element.style.display = g.visible ? '' : 'none';
       if (c.userData.routeLine) c.visible = sel;
@@ -807,7 +807,7 @@ export class World {
       const o = this.objects.get(e.id);
       if (o) this.applyLayersTo(e, o);
     }
-    for (const g of this.ghosts.values()) g.visible = this.layers.positions;
+    this.showGhostFor(this.store.selection?.id ?? null);
     if (this.impactMarker) this.impactMarker.visible = this.layers.positions;
   }
 

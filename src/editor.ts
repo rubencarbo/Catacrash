@@ -100,6 +100,10 @@ export class Editor {
     dom.addEventListener('pointerdown', (e) => this.onDown(e), { capture: true });
     dom.addEventListener('pointermove', (e) => this.onMove(e));
     window.addEventListener('pointerup', (e) => this.onUp(e));
+    window.addEventListener('pointercancel', (e) => {
+      this.pointers.delete(e.pointerId);
+      this.cancelHold();
+    });
     dom.addEventListener('dblclick', (e) => {
       const tgt = e.target as HTMLElement;
       if (tgt !== this.vp.renderer.domElement) return;
@@ -170,9 +174,14 @@ export class Editor {
     // la barra de tiempo, la brújula y demás controles superpuestos no son clics en la escena
     if (tgt !== this.vp.renderer.domElement && !tgt.closest('.labels-layer')) return;
     this.downAt = { x: e.clientX, y: e.clientY, button: e.button };
-    // solo consulta (móvil): tocar selecciona, arrastrar mueve la cámara, nada se edita
-    if (this.viewOnly) return;
+    this.pointers.add(e.pointerId);
+    this.cancelHold();
     if (e.button !== 0) return;
+    // móvil: solo la pulsación larga mueve elementos (con dos dedos, nunca)
+    if (this.touchMode) {
+      if (this.pointers.size === 1) this.startHold(e, 450);
+      return;
+    }
     if (this.gizmo.object && this.gizmo.axis) return; // lo gestiona el gizmo
     const ev = this.event(e);
     const sel = this.store.selection;
@@ -218,6 +227,100 @@ export class Editor {
       }
     }
     if (this.tool.down?.(ev)) this.capture();
+    // carreteras, áreas, vallas, glorietas, fotos…: mantener pulsado sin mover y arrastrar
+    else if (this.tool.id === 'select') this.startHold(e, 400);
+  }
+
+  // ---------- mantener pulsado para mover ----------
+  /** Se está moviendo algo con el puntero (para no abrir fichas a mitad del gesto). */
+  get dragging() {
+    return !!(this.dialDrag || this.entMove || this.handleDrag);
+  }
+  private pointers = new Set<number>();
+  private hold: { timer: number; x: number; y: number } | null = null;
+  private entMove: { id: string; obj: THREE.Object3D; start: THREE.Vector3; base: THREE.Vector3; dx: number; dz: number } | null = null;
+
+  private startHold(e: PointerEvent, ms: number) {
+    const { clientX: x, clientY: y } = e;
+    const pe = e;
+    this.hold = {
+      x,
+      y,
+      timer: window.setTimeout(() => {
+        this.hold = null;
+        this.beginHoldMove(pe);
+      }, ms),
+    };
+  }
+  private cancelHold() {
+    if (this.hold) clearTimeout(this.hold.timer);
+    this.hold = null;
+  }
+
+  /** Pasado el tiempo de pulsación: lo que haya bajo el puntero pasa a moverse con él. */
+  private beginHoldMove(pe: PointerEvent) {
+    if (this.dialDrag || this.handleDrag || this.entMove) return;
+    const ev = this.event(pe);
+    let label = '';
+    const hit = ev.ray.intersectObjects(this.world.markObjects(), true).find((h) => (h.object as THREE.Mesh).isMesh);
+    if (hit) {
+      let o: THREE.Object3D | null = hit.object;
+      while (o && !o.userData.mark) o = o.parent;
+      const id = o?.userData.entityId as string | undefined;
+      const key = o?.userData.mark as string | undefined;
+      if (id && key) {
+        this.startDial(id, 'move', ev, pe, key);
+        this.selectMark(id, key);
+        label = 'esta posición';
+      }
+    }
+    if (!label) {
+      const id = pickEntity(this, ev);
+      const ent = id ? this.store.get(id) : null;
+      if (!ent || !id) return;
+      if (ent.kind === 'vehicle' || ent.kind === 'prop') {
+        this.startDial(id, 'move', ev, pe);
+        if (this.store.selection?.id !== id) this.select(id);
+      } else {
+        const obj = this.world.objects.get(id);
+        if (!obj || !ev.ground || ent.kind === 'overlay') return;
+        this.select(id);
+        this.entMove = { id, obj, start: ev.ground.clone(), base: obj.position.clone(), dx: 0, dz: 0 };
+        this.capture();
+        this.vp.renderer.domElement.style.cursor = 'grabbing';
+      }
+      label = ent.name || 'el elemento';
+    }
+    navigator.vibrate?.(25);
+    this.showTip(`Moviendo ${label}: arrastra y suelta`);
+  }
+
+  private dragEntity(ev: ToolEvent) {
+    const m = this.entMove!;
+    const g = ev.ground ?? this.planeHit(ev.ray, m.base.y);
+    if (!g) return;
+    m.dx = g.x - m.start.x;
+    m.dz = g.z - m.start.z;
+    m.obj.position.set(m.base.x + m.dx, m.base.y, m.base.z + m.dz);
+  }
+
+  private endEntityMove() {
+    const m = this.entMove!;
+    this.entMove = null;
+    this.showTip(null);
+    this.vp.renderer.domElement.style.cursor = '';
+    const e = this.store.get(m.id);
+    if (!e || Math.hypot(m.dx, m.dz) < 0.05) {
+      m.obj.position.copy(m.base);
+      return;
+    }
+    const { dx, dz } = m;
+    this.store.edit(() => {
+      if ('points' in e) for (const p of e.points) (p.x += dx), (p.z += dz);
+      else if (e.kind === 'roundabout') (e.cx += dx), (e.cz += dz);
+      else if (e.kind === 'photo') (e.x += dx), (e.z += dz);
+    }, { type: 'entity', id: m.id });
+    toast(`Movido ${(Math.round(Math.hypot(dx, dz) * 10) / 10).toString().replace('.', ',')} m: ${e.name || 'elemento'}. Ctrl+Z para deshacer.`);
   }
 
   private startDial(id: string, mode: 'rot' | 'move', ev: ToolEvent, pe: PointerEvent, mark?: string) {
@@ -320,7 +423,11 @@ export class Editor {
       this.store.end();
       return;
     }
-    if (e.kind === 'vehicle' && d.mark) return this.commitMark(e, d.mark, { x: obj.position.x, z: obj.position.z, h: d.h });
+    if (e.kind === 'vehicle' && d.mark) {
+      const pose = { x: obj.position.x, z: obj.position.z, h: d.h };
+      if (this.onMarkDrop) return this.onMarkDrop(e, d.mark, pose);
+      return this.commitMark(e, d.mark, pose);
+    }
     if (e.kind === 'vehicle') return this.commitVehicle(e, { x: obj.position.x, z: obj.position.z, h: d.h });
     this.store.end();
     this.store.notify({ type: 'entity', id: d.id });
@@ -335,7 +442,9 @@ export class Editor {
     const ev = this.event(e);
     this.cursor = ev.ground;
     for (const l of this.cursorListeners) l(ev.ground);
-    if (this.dialDrag) this.dragDial(ev);
+    if (this.hold && Math.hypot(e.clientX - this.hold.x, e.clientY - this.hold.y) > 8) this.cancelHold();
+    if (this.entMove) this.dragEntity(ev);
+    else if (this.dialDrag) this.dragDial(ev);
     else if (this.handleDrag) this.dragHandle(ev);
     else {
       this.tool.move?.(ev);
@@ -346,7 +455,18 @@ export class Editor {
   private onUp(e: PointerEvent) {
     const d = this.downAt;
     this.downAt = null;
+    this.pointers.delete(e.pointerId);
+    this.cancelHold();
     const ev = this.event(e);
+    if (this.entMove) {
+      this.endEntityMove();
+      if (this.captured) {
+        this.captured = false;
+        this.vp.controls.enabled = true;
+      }
+      return;
+    }
+    const wasDrag = !!this.dialDrag?.moved;
     if (this.dialDrag) this.endDial();
     else if (this.handleDrag) {
       this.handleDrag = null;
@@ -356,7 +476,7 @@ export class Editor {
       this.captured = false;
       this.vp.controls.enabled = true;
     }
-    if (!d) return;
+    if (!d || wasDrag) return;
     const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
     if (moved < 5 && !this.gizmo.dragging) {
       if (d.button === 0 && this.pickOnce && ev.ground) {
@@ -483,7 +603,32 @@ export class Editor {
    * Aplica una nueva posición/rumbo a un vehículo en el instante actual (dentro de una edición
    * ya abierta con store.begin): recalcula la reconstrucción y la cierra.
    */
+  /** Recoloca el vehículo solo en el instante actual (recalcula su recorrido o lo toma como observado). */
+  repositionNow(e: VehicleEntity, pose: Pose) {
+    const res: RepositionResult = repositionVehicle(this.world, e, this.player?.time ?? 0, pose);
+    this.store.end();
+    this.store.notify({ type: 'env' });
+    toast(res.message);
+    if (res.needsFit) this.onNeedsFit?.(e.id);
+  }
+
+  /** Posición del croquis que corresponde al instante actual (sugerencia al mover un vehículo). */
+  suggestedMark(e: VehicleEntity): string | null {
+    const t = this.player?.time ?? 0;
+    const r = this.player?.range() ?? { start: -4, end: 4 };
+    const sv = this.world.sim?.vehicles.get(e.id);
+    const tc = sv?.firstContact ?? 0;
+    const tr = sv?.restTime ?? null;
+    if (t <= r.start + 0.05) return 'ini';
+    if (Math.abs(t - tc) < 0.06 || Math.abs(t) < 0.06) return 'col';
+    if (tr !== null && t >= tr - 0.01) return 'fin';
+    if (t < tc) return 'mid';
+    return null;
+  }
+
   commitVehicle(e: VehicleEntity, pose: Pose) {
+    // con conducción o posiciones del croquis: se pregunta qué es la nueva posición
+    if ((e.marks || e.drive) && this.askVehicleDrop) return this.askVehicleDrop(e, pose, this.suggestedMark(e));
     if (e.marks) {
       // con posiciones de croquis: el instante decide qué posición es
       const t = this.player?.time ?? 0;
@@ -512,10 +657,11 @@ export class Editor {
   }
 
   /** Fija una posición del croquis de un vehículo (dentro de una edición abierta) y lo recalcula todo. */
-  commitMark(e: VehicleEntity, key: string, pose: Pose | null) {
+  commitMark(e: VehicleEntity, key: string, pose: Pose | null, opts: { keepImpact?: boolean } = {}) {
     setMark(e, key, pose);
     // al mover una posición de choque, el punto de colisión vuelve a deducirse de las posiciones ②
-    if (key === 'col') delete this.store.project.impactLocked;
+    // (salvo que se quiera mantener el PC del croquis)
+    if (key === 'col' && !opts.keepImpact) delete this.store.project.impactLocked;
     applyAllMarks(this.world, this.store.project);
     this.store.end();
     this.store.notify({ type: 'env' });
@@ -594,8 +740,15 @@ export class Editor {
   pickOnce: ((p: THREE.Vector3) => void) | null = null;
   /** Reproductor de la animación (lo asigna main). */
   player: Player | null = null;
-  /** Modo de solo consulta (móvil): sin arrastres ni edición con el puntero. */
-  viewOnly = false;
+  /**
+   * Modo táctil (móvil): un dedo mueve la cámara; para mover un elemento hay que mantener el dedo
+   * quieto sobre él hasta que vibre y después arrastrar. Sin tiradores ni flechas de giro.
+   */
+  touchMode = false;
+  /** Al soltar una posición del croquis movida (A1, A2…): la fija y resume los cambios. */
+  onMarkDrop: ((e: VehicleEntity, key: string, pose: Pose) => void) | null = null;
+  /** Al soltar un vehículo movido: pregunta qué posición es (lo asigna la interfaz). */
+  askVehicleDrop: ((e: VehicleEntity, pose: Pose, suggested: string | null) => void) | null = null;
   /** Abre la herramienta de vehículos para cambiar la ficha del vehículo indicado. */
   vehicleChangeSpec: ((id: string) => void) | null = null;
 

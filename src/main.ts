@@ -28,7 +28,8 @@ import { buildNavWidget } from './ui/navWidget';
 import { buildQuickBar } from './ui/quickBar';
 import { installPasteImage, openStartWizard } from './ui/startWizard';
 import { buildSteps } from './ui/steps';
-import { buildMobileUI, isSmallScreen } from './ui/mobile';
+import { askVehicleDrop, markDropped } from './ui/moveDialog';
+import { installAutoLayout, isSmallScreen } from './ui/mobile';
 import { simulate as __sim } from './physics/sim';
 import { analyze as __an } from './analysis/analyze';
 import { candidateParams as __cp, evaluate as __ev, fit as __fit } from './physics/fit';
@@ -55,7 +56,7 @@ async function boot() {
   if (mobile) document.body.classList.add('mobile');
   const vpEl = document.getElementById('viewport')!;
   const vp = new Viewport(vpEl);
-  if (mobile) vp.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+
   const world = new World(store, vp);
   const ed = new Editor(store, vp, world);
 
@@ -76,6 +77,8 @@ async function boot() {
   ed.player = player;
   // tras recolocar un vehículo después del choque, buscar las velocidades que lo reproducen
   ed.onNeedsFit = (id) => openFitDialog(ed, id, { autoRun: true });
+  ed.askVehicleDrop = (e, pose, suggested) => askVehicleDrop(ed, e, pose, suggested);
+  ed.onMarkDrop = (e, key, pose) => markDropped(ed, e, key, pose);
   new TimelineBar(vpEl, ed, player);
   world.onRebuilt = (() => {
     const prev = world.onRebuilt;
@@ -106,8 +109,7 @@ async function boot() {
   } catch {
     /* sin almacenamiento */
   }
-  if (mobile) buildMobileUI(ed, player, { openFile: () => openFileWith(store), first: !seen, exampleLoaded: !usable });
-  else if (!seen) setTimeout(() => openStartWizard(ed, { first: true, exampleLoaded: !usable, openFile: () => openFileWith(store) }), 400);
+  installAutoLayout(ed, player, { openFile: () => openFileWith(store), first: !seen, exampleLoaded: !usable, onDesktopFirst: () => setTimeout(() => openStartWizard(ed, { first: true, exampleLoaded: !usable, openFile: () => openFileWith(store) }), 400) });
   if (notice) setTimeout(() => toast(notice), 600);
   (window as unknown as { catacrash: unknown }).catacrash = { store, vp, world, ed, THREE, player, simulate: __sim, fitTools: { evaluate: __ev, candidateParams: __cp, fit: __fit }, analyze: __an, buildSketch: (r: unknown, w: number, hh: number, url: string | null, fit = false) => import('./ui/sketchDialog').then(async (m) => m.buildSketchScene(ed, (await import('./sketch/schema')).normalizeSketch(r), w, hh, url, undefined, { fit })) };
 }
@@ -140,7 +142,7 @@ function buildToolPanel(ed: Editor) {
     if (t.options) t.options(el);
     else if (t.id === 'select') {
       el.append(
-        h('p', { class: 'muted' }, 'Haz clic sobre cualquier elemento para editarlo. Arrastra un vehículo u objeto para moverlo y su flecha naranja para girarlo. Los trazados muestran sus puntos de control: arrástralos sobre el terreno.'),
+        h('p', { class: 'muted' }, 'Haz clic sobre cualquier elemento para editarlo. Arrastra un vehículo, una señal u otro objeto para moverlo y su flecha naranja para girarlo. Para mover una carretera, área, valla, glorieta o foto entera: mantén pulsado sobre ella medio segundo sin mover y arrastra. Al mover un vehículo, la app pregunta qué posición del croquis es y recalcula.'),
         h('div', { class: 'cat-title' }, 'Cámara'),
         shortcuts(
           ed.vp.mouseStyle === 'mapa'

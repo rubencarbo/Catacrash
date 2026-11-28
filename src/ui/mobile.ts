@@ -39,15 +39,32 @@ const IC = {
 
 const fmt1 = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
-export function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () => void; first: boolean; exampleLoaded: boolean }) {
-  document.body.classList.add('mobile');
-  ed.viewOnly = true;
+/** Escritorio o móvil según el ancho de la ventana (cambia sola al girar el móvil o redimensionar). */
+export function installAutoLayout(ed: Editor, player: Player, opts: { openFile: () => void; first: boolean; exampleLoaded: boolean; onDesktopFirst: () => void }) {
+  const mq = window.matchMedia('(max-width: 1099px)');
+  let built: { close: () => void } | null = null;
+  const apply = (first: boolean) => {
+    const mobile = mq.matches;
+    document.body.classList.toggle('mobile', mobile);
+    ed.touchMode = mobile;
+    ed.vp.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.5 : 2));
+    if (mobile && !built) built = buildMobileUI(ed, player, { ...opts, first: first && opts.first });
+    if (!mobile) built?.close();
+    if (first && !mobile && opts.first) opts.onDesktopFirst();
+    // la escena toma el nuevo tamaño del contenedor
+    window.dispatchEvent(new Event('resize'));
+  };
+  apply(true);
+  mq.addEventListener('change', () => apply(false));
+}
+
+function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () => void; first: boolean; exampleLoaded: boolean }) {
   const store = ed.store;
   const vpEl = document.getElementById('viewport')!;
 
-  // ---------- barra superior ----------
-  const top = document.getElementById('topbar')!;
-  clear(top);
+  // ---------- barra superior (propia: la del escritorio queda oculta) ----------
+  const top = h('header', { id: 'm-topbar' });
+  document.getElementById('app')!.prepend(top);
   const title = h('div', { class: 'm-title' });
   top.append(
     h('div', { class: 'm-logo', html: '<svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="#f59e0b"/><path d="M9 26L14 6M23 26L18 6M16 9v3M16 16v3M16 23v2" stroke="#111" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>' }),
@@ -259,7 +276,7 @@ export function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () =
         setTimeout(() => ed.frameAll(), 300);
       }),
       item(IC.file, 'Abrir un escenario guardado', 'Archivo .json hecho en el ordenador', () => (closeSheet(), opts.openFile())),
-      h('p', { class: 'muted m-note' }, 'Versión para el móvil: ver, reproducir, leer croquis e informe. Para dibujar el lugar o mover posiciones, usa el ordenador. Gestos: un dedo gira la vista, dos dedos acercan y desplazan, toca un vehículo para ver sus datos.'),
+      h('p', { class: 'muted m-note' }, 'Gestos: un dedo gira la vista, dos dedos acercan y desplazan. Toca un vehículo para ver sus datos. Mantén el dedo quieto sobre un vehículo, señal o elemento hasta que vibre y arrástralo para moverlo. Dibujar el lugar se hace en el ordenador.'),
     );
 
   // ---------- eventos ----------
@@ -281,7 +298,7 @@ export function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () =
   store.onSelect(() => {
     const id = store.selection?.id ?? null;
     renderChips();
-    if (id && id !== lastSel) {
+    if (id && id !== lastSel && !ed.dragging) {
       const e = store.get(id);
       if (e?.kind === 'vehicle') openVehicle(id);
     }
@@ -301,4 +318,5 @@ export function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () =
         ),
       500,
     );
+  return { close: closeSheet };
 }

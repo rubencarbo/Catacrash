@@ -2492,13 +2492,14 @@ body.mobile {
 }
 body.mobile #app {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 48px 1fr;
   grid-template-areas: 'top' 'view';
   height: 100vh;
   height: 100dvh;
 }
 body.mobile #small-screen,
+body.mobile #topbar,
 body.mobile #toolbar,
 body.mobile #tool-panel,
 body.mobile #side,
@@ -2511,8 +2512,18 @@ body.mobile .rot-handle,
 body.mobile .guide-banner {
   display: none !important;
 }
-body.mobile #topbar {
+body:not(.mobile) #m-topbar,
+body:not(.mobile) .m-fabs,
+body:not(.mobile) .m-bottom,
+body:not(.mobile) .m-sheet,
+body:not(.mobile) .m-shade {
+  display: none !important;
+}
+body.mobile #m-topbar {
   grid-area: top;
+  min-width: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2934,7 +2945,7 @@ body.mobile .report-card svg {
   body.mobile #app {
     grid-template-rows: 40px 1fr;
   }
-  body.mobile #topbar .m-icon {
+  body.mobile #m-topbar .m-icon {
     width: 40px;
     height: 38px;
   }
@@ -2983,4 +2994,54 @@ body.mobile .report-card svg {
   .m-table td {
     padding: 4px 4px;
   }
+}
+
+/* ¿qué es la nueva posición? */
+.move-card {
+  width: min(560px, 94vw);
+}
+.move-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0;
+}
+@media (max-width: 420px) {
+  .move-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.move-opt {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-2, #ffffff08);
+  color: var(--text);
+  margin-bottom: 8px;
+  min-height: 48px;
+}
+.move-grid .move-opt {
+  margin: 0;
+}
+.move-opt b,
+.move-opt small {
+  display: block;
+}
+.move-opt small {
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.move-opt.suggested {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.move-opt:hover {
+  border-color: var(--accent);
+}
+.move-card .check {
+  margin: 6px 0;
 }
