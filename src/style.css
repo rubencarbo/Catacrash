@@ -2655,12 +2655,16 @@ body.mobile #viewport {
   text-align: right;
 }
 .m-rate {
+  flex: none;
+  min-width: 44px;
+  height: 36px;
   background: transparent;
   color: var(--text);
   border: 1px solid var(--line-2);
   border-radius: 8px;
-  padding: 6px 2px;
+  padding: 0 6px;
   font-size: 13px;
+  font-weight: 600;
 }
 .m-shade {
   position: fixed;
@@ -2865,4 +2869,118 @@ body.mobile .report-card svg {
   border: 1px solid var(--line-2);
   border-radius: 6px;
   background: #fff;
+}
+
+/* móviles estrechos (≤ 360 px) */
+@media (max-width: 360px) {
+  .m-transport {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  .m-transport .m-icon {
+    width: 36px;
+    height: 40px;
+  }
+  .m-play {
+    width: 44px;
+    height: 44px;
+  }
+  .m-time {
+    min-width: 40px;
+    font-size: 12px;
+  }
+  .m-rate {
+    min-width: 38px;
+    padding: 0 4px;
+  }
+  .m-slider {
+    min-width: 36px;
+  }
+  .m-chip {
+    font-size: 12px;
+    padding: 4px 10px 4px 4px;
+  }
+  .m-sheet {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .m-table {
+    font-size: 13px;
+  }
+  .m-table td {
+    padding: 5px 3px;
+  }
+  .m-item {
+    padding: 10px 4px;
+    gap: 10px;
+    font-size: 14px;
+  }
+  .m-fab {
+    width: 42px;
+    height: 42px;
+  }
+}
+/* muy estrechos (≤ 300 px, plegables cerrados): fuera el botón «al inicio» */
+@media (max-width: 300px) {
+  .m-transport .m-icon:first-child {
+    display: none;
+  }
+  .m-time {
+    min-width: 36px;
+  }
+}
+/* poca altura (móvil en horizontal): botones flotantes en fila y hojas más bajas */
+@media (max-height: 500px) {
+  body.mobile #app {
+    grid-template-rows: 40px 1fr;
+  }
+  body.mobile #topbar .m-icon {
+    width: 40px;
+    height: 38px;
+  }
+  .m-fabs {
+    flex-direction: row;
+    top: 6px;
+    right: 6px;
+    gap: 6px;
+  }
+  .m-fab {
+    width: 38px;
+    height: 38px;
+  }
+  .m-fab svg {
+    width: 18px;
+    height: 18px;
+  }
+  .m-bottom {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .m-chips {
+    flex-direction: column;
+    flex: none;
+    max-width: 34vw;
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+  }
+  .m-chip {
+    max-width: 34vw;
+  }
+  .m-transport {
+    flex: 1;
+  }
+  .m-sheet {
+    max-height: 92dvh;
+    left: auto;
+    width: min(520px, 100vw);
+    border-radius: 16px 0 0 0;
+  }
+  .m-sheet h3 {
+    margin: 2px 0 6px;
+  }
+  .m-table td {
+    padding: 4px 4px;
+  }
 }

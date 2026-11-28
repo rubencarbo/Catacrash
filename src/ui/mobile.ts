@@ -82,8 +82,19 @@ export function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () =
   const playBtn = h('button', { class: 'm-play', 'aria-label': 'Reproducir', html: IC.play, onclick: () => player.toggle() });
   const slider: HTMLInputElement = h('input', { type: 'range', class: 'm-slider', min: 0, max: 1000, value: 0, 'aria-label': 'Instante' });
   const tLabel = h('span', { class: 'm-time' }, '');
-  const rate = h('select', { class: 'm-rate', 'aria-label': 'Velocidad de reproducción', onchange: (e: Event) => (player.rate = Number((e.target as HTMLSelectElement).value)) });
-  for (const r of [1, 0.5, 0.25, 0.1]) rate.append(h('option', { value: r, selected: r === player.rate }, `${String(r).replace('.', ',')}×`));
+  // velocidad de reproducción: un botón que va cambiando (cabe en cualquier pantalla)
+  const RATES = [1, 0.5, 0.25, 0.1];
+  const rateTxt = () => `${String(player.rate).replace('.', ',')}×`;
+  const rate: HTMLButtonElement = h('button', {
+    class: 'm-rate',
+    'aria-label': 'Velocidad de reproducción',
+    onclick: () => {
+      player.rate = RATES[(RATES.indexOf(player.rate) + 1) % RATES.length] ?? 1;
+      rate.textContent = rateTxt();
+      toast(player.rate === 1 ? 'Velocidad real.' : `Cámara lenta: ${rateTxt()}`, 'info', 1500);
+    },
+  });
+  rate.textContent = rateTxt();
   let dragging = false;
   slider.addEventListener('input', () => {
     dragging = true;
