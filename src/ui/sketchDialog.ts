@@ -172,7 +172,7 @@ export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, h
   if (box.isEmpty()) ed.frameAll();
   else ed.vp.frameBox(box.expandByScalar(12));
   const veh = info.vehicles.map((v) => `${v.label} (${v.positions.join(', ')})`).join(' · ');
-  toast(`Escenario creado desde el croquis: ${info.roads} vía(s), ${info.vehicles.length} vehículo(s) ${veh ? `— ${veh}` : ''}. Escala: ${info.scale.toFixed(3)} m/px según ${info.scaleFrom}. Revisa las posiciones sobre el calco y arrastra las que no encajen.`, 'info', 14000);
+  toast(`Escenario creado desde el croquis: ${info.roads} vía(s), ${info.vehicles.length} vehículo(s) ${veh ? `— ${veh}` : ''}. Escala: ${info.scale.toFixed(3)} m/px según ${info.scaleFrom}. ${document.body.classList.contains('mobile') ? 'Toca cada vehículo para ver sus velocidades y la coherencia con el croquis.' : 'Revisa las posiciones sobre el calco y arrastra las que no encajen.'}`, 'info', 14000);
   if (info.warnings.length) setTimeout(() => toast(info.warnings.slice(0, 3).join(' · '), 'info', 12000), 600);
   // las velocidades no las dice el dibujo: salen de ② y ③ por cantidad de movimiento. Solo si eso no
   // es posible (choque frontal puro o alcance: direcciones paralelas) se buscan por simulación.

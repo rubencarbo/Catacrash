@@ -170,6 +170,8 @@ export class Editor {
     // la barra de tiempo, la brújula y demás controles superpuestos no son clics en la escena
     if (tgt !== this.vp.renderer.domElement && !tgt.closest('.labels-layer')) return;
     this.downAt = { x: e.clientX, y: e.clientY, button: e.button };
+    // solo consulta (móvil): tocar selecciona, arrastrar mueve la cámara, nada se edita
+    if (this.viewOnly) return;
     if (e.button !== 0) return;
     if (this.gizmo.object && this.gizmo.axis) return; // lo gestiona el gizmo
     const ev = this.event(e);
@@ -592,6 +594,8 @@ export class Editor {
   pickOnce: ((p: THREE.Vector3) => void) | null = null;
   /** Reproductor de la animación (lo asigna main). */
   player: Player | null = null;
+  /** Modo de solo consulta (móvil): sin arrastres ni edición con el puntero. */
+  viewOnly = false;
   /** Abre la herramienta de vehículos para cambiar la ficha del vehículo indicado. */
   vehicleChangeSpec: ((id: string) => void) | null = null;
 

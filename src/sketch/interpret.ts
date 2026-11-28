@@ -382,10 +382,6 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
       warnings.push(`Señal «${sg.value ?? sg.type}» no reconocida: añádela desde Objetos.`);
       continue;
     }
-    if (code === 'stop') {
-      const v = r.vehicles.find((x) => x.positions.some((q) => q.role === 'ini' && Math.abs(norm(H(q.heading_deg) - hd + 180) - 180) < 40));
-      if (v) warnings.push(`${v.label} tenía STOP: si arrancó desde parado, pon su velocidad inicial baja (en el inspector, posiciones) y la app recalcula.`);
-    }
     const label = code === 'stop' ? 'STOP' : code === 'ceda' ? 'Ceda el paso' : code === 'velocidad' ? `Velocidad ${sg.value ?? ''}` : 'Dirección prohibida';
     prop('senal', label, side.x, side.z, hd, { senal: code, ...(code === 'velocidad' && sg.value ? { valor: String(sg.value).replace(/\D/g, '') || '50' } : {}) });
     // STOP / ceda: línea de detención en su carril si el croquis no la dibuja

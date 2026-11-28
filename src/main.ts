@@ -28,6 +28,7 @@ import { buildNavWidget } from './ui/navWidget';
 import { buildQuickBar } from './ui/quickBar';
 import { installPasteImage, openStartWizard } from './ui/startWizard';
 import { buildSteps } from './ui/steps';
+import { buildMobileUI, isSmallScreen } from './ui/mobile';
 import { simulate as __sim } from './physics/sim';
 import { analyze as __an } from './analysis/analyze';
 import { candidateParams as __cp, evaluate as __ev, fit as __fit } from './physics/fit';
@@ -49,8 +50,12 @@ async function boot() {
   const store = new Store(usable ? saved!.project : demo.project);
   store.assets = usable ? new Map(Object.entries(saved!.assets ?? {})) : demo.assets;
 
+  // móvil: maquetación propia (se decide antes de crear la escena, que toma el tamaño del contenedor)
+  const mobile = isSmallScreen();
+  if (mobile) document.body.classList.add('mobile');
   const vpEl = document.getElementById('viewport')!;
   const vp = new Viewport(vpEl);
+  if (mobile) vp.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   const world = new World(store, vp);
   const ed = new Editor(store, vp, world);
 
@@ -101,7 +106,8 @@ async function boot() {
   } catch {
     /* sin almacenamiento */
   }
-  if (!seen) setTimeout(() => openStartWizard(ed, { first: true, exampleLoaded: !usable, openFile: () => openFileWith(store) }), 400);
+  if (mobile) buildMobileUI(ed, player, { openFile: () => openFileWith(store), first: !seen, exampleLoaded: !usable });
+  else if (!seen) setTimeout(() => openStartWizard(ed, { first: true, exampleLoaded: !usable, openFile: () => openFileWith(store) }), 400);
   if (notice) setTimeout(() => toast(notice), 600);
   (window as unknown as { catacrash: unknown }).catacrash = { store, vp, world, ed, THREE, player, simulate: __sim, fitTools: { evaluate: __ev, candidateParams: __cp, fit: __fit }, analyze: __an, buildSketch: (r: unknown, w: number, hh: number, url: string | null, fit = false) => import('./ui/sketchDialog').then(async (m) => m.buildSketchScene(ed, (await import('./sketch/schema')).normalizeSketch(r), w, hh, url, undefined, { fit })) };
 }
