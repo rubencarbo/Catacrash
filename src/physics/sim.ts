@@ -49,6 +49,12 @@ export interface SimInput {
   surfaceH: (x: number, z: number) => number;
   surfaceKind: (x: number, z: number) => SurfaceKind;
   obstacles: Obstacle[];
+  /**
+   * Las posiciones ③ del croquis son datos: la trayectoria tras el choque se corrige (repartiendo la
+   * diferencia a lo largo del recorrido) para terminar exactamente en ellas. Solo para la simulación
+   * que se muestra; el ajuste y las alternativas simulan sin corregir.
+   */
+  exactFinals?: boolean;
 }
 
 export interface Frame {
@@ -112,6 +118,11 @@ export interface SimResult {
   end: number;
   /** Desplazamiento de inicio aplicado por la sincronización (m a lo largo de la ruta). */
   syncOffsets: Map<string, number>;
+  /**
+   * Corrección aplicada para terminar en la posición ③ del croquis: distancia (m) y giro (°) entre
+   * donde la física dejaba el vehículo y donde dice el croquis. Mide lo coherentes que son los datos.
+   */
+  finalFix: Map<string, { dist: number; dh: number }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1214,6 +1225,52 @@ export function simulate(input: SimInput): SimResult {
         q.z += c.dz * w;
       }
   }
+  // posiciones ③ del croquis: la trayectoria tras el choque termina exactamente en ellas
+  const finalFix = new Map<string, { dist: number; dh: number }>();
+  if (input.exactFinals)
+    for (const b of bodies) {
+      const fp = b.e.drive?.finPose;
+      if (!fp || b.firstContact === null || b.frames.length < 2) continue;
+      const fr = b.frames;
+      const i0 = Math.max(0, fr.findIndex((f) => f.t >= b.firstContact!));
+      const last = fr[fr.length - 1];
+      const dx = fp.x - last.x;
+      const dz = fp.z - last.z;
+      let dh = fp.h - last.h;
+      dh = ((dh + 540) % 360) - 180;
+      finalFix.set(b.id, { dist: Math.hypot(dx, dz), dh: Math.abs(dh) });
+      // pesos: fracción del recorrido (y del giro) hecho desde el choque
+      const sCum = [0];
+      const rCum = [0];
+      for (let i = i0 + 1; i < fr.length; i++) {
+        sCum.push(sCum[sCum.length - 1] + Math.hypot(fr[i].x - fr[i - 1].x, fr[i].z - fr[i - 1].z));
+        rCum.push(rCum[rCum.length - 1] + Math.abs(((fr[i].h - fr[i - 1].h + 540) % 360) - 180));
+      }
+      const S = sCum[sCum.length - 1];
+      const R = rCum[rCum.length - 1];
+      const wS = (k: number) => (S > 0.05 ? sCum[k] / S : (k + 1) / sCum.length);
+      const wR = (k: number) => (R > 5 ? rCum[k] / R : wS(k));
+      const smooth = (u: number) => u * u * (3 - 2 * u);
+      for (let k = 0; k < sCum.length; k++) {
+        const f = fr[i0 + k];
+        const w = smooth(wS(k));
+        f.x += dx * w;
+        f.z += dz * w;
+        f.h = (((f.h + dh * smooth(wR(k))) % 360) + 360) % 360;
+      }
+      // huellas posteriores al choque
+      const wAtT = (t: number) => {
+        if (t <= fr[i0].t) return 0;
+        const k = Math.min(sCum.length - 1, Math.round((t - fr[i0].t) / (fr[1].t - fr[0].t)));
+        return smooth(wS(Math.max(0, k)));
+      };
+      for (const m of b.marks)
+        for (const q of m.pts) {
+          const w = wAtT(q.t);
+          q.x += dx * w;
+          q.z += dz * w;
+        }
+    }
   // cerrar contactos abiertos
   for (const [key, st] of pairs) {
     if (!st.active) continue;
@@ -1250,7 +1307,7 @@ export function simulate(input: SimInput): SimResult {
       restTime: b.restTime,
     });
   const firsts = bodies.map((b) => b.firstContact).filter((x): x is number => x !== null);
-  return { vehicles, contacts, firstContact: firsts.length ? Math.min(...firsts) : null, start: input.start, end: tEnd, syncOffsets };
+  return { vehicles, contacts, firstContact: firsts.length ? Math.min(...firsts) : null, start: input.start, end: tEnd, syncOffsets, finalFix };
 }
 
 /** Estado interpolado de un vehículo en el instante t. */

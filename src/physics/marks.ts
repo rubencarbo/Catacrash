@@ -1,6 +1,9 @@
 import type { CtrlPoint, MarkRole, Pose, Project, RoadEntity, VehicleEntity } from '../model/types';
 import type { World } from '../scene/world';
 import { Path } from './path';
+import { initialSpeedFor } from './fit';
+import { momentumSpeeds, type MomentumVehicle } from './momentum';
+import { MU, simulate, type SimInput } from './sim';
 
 /**
  * Posiciones del croquis → recorrido simulado.
@@ -201,8 +204,8 @@ export function applyMarks(world: World, e: VehicleEntity) {
   if (m.col) keys.push(m.col);
   const pts: CtrlPoint[] = [];
   const r0 = rearPoint(e, keys[0]);
-  // sin posición inicial: viene de atrás por su carril
-  if (!m.ini) pts.push(...extend(world, roads, r0, keys[0].h, -150).reverse());
+  // viene de atrás por su carril (también con posición ①: pasa por ella en su instante)
+  pts.push(...extend(world, roads, r0, keys[0].h, m.ini ? -250 : -150).reverse());
   pts.push(r0);
   for (let i = 1; i < keys.length; i++) {
     const a = rearPoint(e, keys[i - 1]);
@@ -225,11 +228,14 @@ export function applyMarks(world: World, e: VehicleEntity) {
     d.sync = true;
     d.syncPoint = frontPoint(e, m.col);
     d.colPose = { ...m.col };
+    if (m.fin) d.finPose = { ...m.fin };
+    else delete d.finPose;
     delete d.startS;
   } else {
     d.sync = false;
     delete d.syncPoint;
     delete d.colPose;
+    delete d.finPose;
     // la posición inicial está al empezar la secuencia
     d.startS = new Path(path).project(r0.x, r0.z);
   }
@@ -246,10 +252,35 @@ export function applyAllMarks(world: World, p: Project) {
   for (const v of vehicles) applyMarks(world, v);
   const cols = vehicles.filter((v) => v.marks?.col).map((v) => frontPoint(v, v.marks!.col!));
   if (cols.length && !p.impactLocked) p.impact = { x: cols.reduce((s, c) => s + c.x, 0) / cols.length, z: cols.reduce((s, c) => s + c.z, 0) / cols.length };
-  // Inicio de la secuencia. Las posiciones ① se consideran simultáneas (como en el croquis: dónde
-  // estaba cada uno cuando surgió el peligro). Los vehículos con velocidad «calculada» la ajustan
-  // para estar en su ① al empezar; el de recorrido más largo va a la velocidad habitual de la vía.
+  // Velocidades. El croquis no las dice, pero sus posiciones son datos: con ② (choque) y ③ (reposo)
+  // de los vehículos implicados se calculan por cantidad de movimiento, como en un atestado.
   const roads = p.entities.filter((x): x is RoadEntity => x.kind === 'road');
+  const input = world.simInput();
+  const fromCroquis = new Set<string>();
+  let postStop = 0;
+  const mv: MomentumVehicle[] = vehicles
+    .filter((v) => v.drive && v.marks?.col && v.marks?.fin && v.drive.speedAuto !== false)
+    .map((v) => ({ v, col: v.marks!.col!, fin: v.marks!.fin!, inHeading: v.marks!.col!.h, surface: input.surfaceKind(v.marks!.col!.x, v.marks!.col!.z), wet: p.env.wet, prior: priorSpeed(world, p, roads, v) }));
+  // también entran los que tienen velocidad fijada a mano (su cantidad de movimiento cuenta)
+  const res = mv.length >= 2 ? momentumSpeeds(mv) : null;
+  for (const v of vehicles) delete v.drive?.speedFrom;
+  if (res) {
+    for (const x of mv) {
+      const vImp = res.vIn.get(x.v.id);
+      if (vImp === undefined) continue;
+      const d = x.v.drive!;
+      const pedals = d.events.some((e) => e.t < 0 && (e.action === 'frenar' || e.action === 'acelerar' || e.action === 'soltar'));
+      d.speed = Math.round((pedals ? initialSpeedFor(x.v, input, Math.max(3, vImp)) : Math.max(3, vImp)) * 10) / 10;
+      d.speedFrom = 'croquis';
+      fromCroquis.add(x.v.id);
+      const mu = MU[x.surface][x.wet ? 1 : 0];
+      postStop = Math.max(postStop, 0.8 + (res.vOut.get(x.v.id) ?? 0) / 3.6 / (0.45 * mu * 9.81));
+    }
+  }
+  if (fromCroquis.size) refineSpeeds(input, vehicles.filter((v) => fromCroquis.has(v.id)));
+  // Inicio de la secuencia: cada vehículo pasa por su ① en el instante que le corresponde a su
+  // velocidad; la secuencia empieza cuando el primero está en su ①. Los que no tienen la velocidad
+  // calculada por el croquis ni fijada se suponen en su ① a la vez que el primero.
   const legs: { v: VehicleEntity; d: number; brake: number; auto: boolean; vRef: number }[] = [];
   for (const v of vehicles) {
     const m = v.marks!;
@@ -259,13 +290,14 @@ export function applyAllMarks(world: World, p: Project) {
     const b = rearPoint(v, m.col);
     const d = Math.abs(path.project(b.x, b.z) - path.project(a.x, a.z));
     const fb = v.drive.events.filter((x) => x.action === 'frenar' && x.t < 0).sort((x, y) => x.t - y.t)[0];
-    const auto = v.drive.speedAuto !== false;
+    const auto = v.drive.speedAuto !== false && !fromCroquis.has(v.id);
     legs.push({ v, d, brake: fb ? -fb.t : 0, auto, vRef: (auto ? defaultSpeed(world, roads, v, m.ini) : v.drive.speed) / 3.6 });
   }
-  if (legs.length) {
-    // duración común: la que necesita el más lento en llegar de ① a ②
-    let T = Math.max(...legs.map((l) => l.d / Math.max(0.5, l.vRef)));
-    T = Math.min(30, Math.max(0.8, T));
+  if (legs.length || postStop) {
+    const known = legs.filter((l) => !l.auto).map((l) => l.d / Math.max(0.5, l.vRef));
+    const free = legs.filter((l) => l.auto).map((l) => l.d / Math.max(0.5, l.vRef));
+    let T = Math.max(0.8, ...known, ...(known.length ? [] : free));
+    T = Math.min(12, T);
     for (const l of legs) {
       if (!l.auto) continue;
       // con frenada antes del choque recorre algo menos: se compensa la velocidad inicial
@@ -274,10 +306,109 @@ export function applyAllMarks(world: World, p: Project) {
       const v0 = (l.d + 0.5 * dec * tb * tb) / T;
       l.v.drive!.speed = Math.max(3, Math.round(v0 * 3.6));
     }
-    const start = Math.max(-30, Math.min(-1, Math.floor((-T - 0.25) * 4) / 4));
-    const end = Math.max(p.timeline?.end ?? 4, 4);
-    p.timeline = { start, end };
+    const start = legs.length ? Math.max(-12.25, Math.min(-1, Math.floor((-T - 0.25) * 4) / 4)) : (p.timeline?.start ?? -4);
+    // fin: hasta que todos se han detenido
+    const end = Math.max(4, Math.min(15, Math.ceil(postStop + 1)));
+    p.timeline = { start, end: Math.max(end, Math.min(p.timeline?.end ?? 4, 15)) };
   }
+}
+
+/** Resultados del afinado ya calculados (mismos datos → mismas velocidades, sin repetir simulaciones). */
+const refineCache = new Map<string, number[]>();
+
+/**
+ * Afinado de las velocidades del croquis: unas pocas simulaciones (Gauss–Newton) para que la física,
+ * sin corregir nada, deje a cada vehículo lo más cerca posible de su ③. Parte de las velocidades
+ * por cantidad de movimiento, que ya suelen estar cerca.
+ */
+export function refineSpeeds(input: SimInput, list: VehicleEntity[]) {
+  const all = input.vehicles;
+  const key = JSON.stringify([all.map((v) => [v.id, v.spec.masa, v.spec.L, v.occupants, v.cargo, v.marks, v.drive?.events, v.drive?.postBrake, v.drive?.path.length]), input.wet, input.obstacles.length, list.map((v) => v.drive!.speed)]);
+  const hit = refineCache.get(key);
+  if (hit) {
+    list.forEach((v, i) => (v.drive!.speed = hit[i]));
+    return;
+  }
+  const targets = list.map((v) => v.marks!.fin!);
+  const err = (x: number[]) => {
+    const copies = all.map((v) => {
+      const i = list.indexOf(v);
+      return i < 0 || !v.drive ? v : { ...v, drive: { ...v.drive, speed: x[i] } };
+    });
+    const res = simulate({ ...input, vehicles: copies, start: Math.max(input.start, -3), end: 10 });
+    const r: number[] = [];
+    list.forEach((v, i) => {
+      const sv = res.vehicles.get(v.id);
+      const f = sv?.frames[sv.frames.length - 1];
+      if (!f) {
+        r.push(0, 0, 0);
+        return;
+      }
+      const dh = ((targets[i].h - f.h + 540) % 360) - 180;
+      r.push(f.x - targets[i].x, f.z - targets[i].z, dh / 15);
+    });
+    return r;
+  };
+  const cost = (r: number[]) => r.reduce((a, b) => a + b * b, 0);
+  let x = list.map((v) => v.drive!.speed);
+  let r = err(x);
+  let c = cost(r);
+  let lambda = 1;
+  for (let it = 0; it < 4 && c > 0.5; it++) {
+    // jacobiano por diferencias (2 km/h)
+    const J = x.map((_, j) => {
+      const xp = [...x];
+      xp[j] += 2;
+      const rp = err(xp);
+      return rp.map((v, k) => (v - r[k]) / 2);
+    });
+    const n = x.length;
+    const A = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => J[i].reduce((a, v, k) => a + v * J[j][k], 0)));
+    const g = Array.from({ length: n }, (_, i) => J[i].reduce((a, v, k) => a + v * r[k], 0));
+    let improved = false;
+    for (let tries = 0; tries < 3 && !improved; tries++) {
+      const M = A.map((row, i) => row.map((v, j) => v + (i === j ? lambda * (A[i][i] + 1e-3) : 0)));
+      let step: number[];
+      if (n === 1) step = [-g[0] / M[0][0]];
+      else {
+        const det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
+        step = [-(g[0] * M[1][1] - M[0][1] * g[1]) / det, -(M[0][0] * g[1] - M[1][0] * g[0]) / det];
+      }
+      const xn = x.map((v, i) => Math.max(5, Math.min(200, v + Math.max(-25, Math.min(25, step[i] || 0)))));
+      const rn = err(xn);
+      const cn = cost(rn);
+      if (cn < c) {
+        x = xn;
+        r = rn;
+        c = cn;
+        lambda *= 0.4;
+        improved = true;
+      } else lambda *= 4;
+    }
+    if (!improved) break;
+  }
+  x = x.map((v) => Math.round(v * 10) / 10);
+  list.forEach((v, i) => (v.drive!.speed = x[i]));
+  if (refineCache.size > 200) refineCache.clear();
+  refineCache.set(key, x);
+}
+
+/**
+ * Velocidad habitual de llegada al choque (km/h), solo como apoyo cuando el croquis no basta:
+ * la de la vía o, si encaraba un STOP o un ceda el paso justo antes, la de salir de él.
+ */
+function priorSpeed(world: World, p: Project, roads: RoadEntity[], v: VehicleEntity): number {
+  const c = v.marks!.col!;
+  const [fx, fz] = fwd(c.h);
+  for (const e of p.entities) {
+    if (e.kind !== 'prop' || e.type !== 'senal' || (e.params.senal !== 'stop' && e.params.senal !== 'ceda')) continue;
+    const dx = e.x - c.x;
+    const dz = e.z - c.z;
+    const ahead = dx * fx + dz * fz;
+    const ang = Math.abs(((e.rot - c.h + 540) % 360) - 180);
+    if (Math.hypot(dx, dz) < 30 && ahead < 6 && ang < 60) return e.params.senal === 'stop' ? 20 : 35;
+  }
+  return defaultSpeed(world, roads, v, c);
 }
 
 /** Instante en que el vehículo pasa más cerca de una posición (según la simulación). */

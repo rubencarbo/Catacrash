@@ -2,6 +2,7 @@ import type { Editor } from '../editor';
 import { getApiKey, readSketch, setApiKey, visionMode, VisionError } from '../sketch/ai';
 import { projectFromSketch } from '../sketch/interpret';
 import type { SketchResult } from '../sketch/schema';
+import type { VehicleEntity } from '../model/types';
 import { addOverlay, readImage } from '../tools/overlayTool';
 import * as THREE from 'three';
 import { clear, h, toast } from './dom';
@@ -173,8 +174,10 @@ export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, h
   const veh = info.vehicles.map((v) => `${v.label} (${v.positions.join(', ')})`).join(' · ');
   toast(`Escenario creado desde el croquis: ${info.roads} vía(s), ${info.vehicles.length} vehículo(s) ${veh ? `— ${veh}` : ''}. Escala: ${info.scale.toFixed(3)} m/px según ${info.scaleFrom}. Revisa las posiciones sobre el calco y arrastra las que no encajen.`, 'info', 14000);
   if (info.warnings.length) setTimeout(() => toast(info.warnings.slice(0, 3).join(' · '), 'info', 12000), 600);
-  // las velocidades no las dice el dibujo: se averiguan con las posiciones finales (③ / PF)
-  if (opts.fit !== false && project.entities.some((e) => e.kind === 'vehicle' && e.marks?.col && e.marks?.fin)) {
+  // las velocidades no las dice el dibujo: salen de ② y ③ por cantidad de movimiento. Solo si eso no
+  // es posible (choque frontal puro o alcance: direcciones paralelas) se buscan por simulación.
+  const live = ed.store.project.entities.filter((e): e is VehicleEntity => e.kind === 'vehicle' && !!e.marks?.col && !!e.marks?.fin && !!e.drive);
+  if (opts.fit !== false && live.length && live.some((v) => v.drive!.speedFrom !== 'croquis')) {
     await new Promise((res) => setTimeout(res, 900));
     const { openFitDialog } = await import('./fitDialog');
     openFitDialog(ed, undefined, { autoRun: true });

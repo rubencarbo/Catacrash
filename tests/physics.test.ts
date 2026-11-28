@@ -1,5 +1,7 @@
 // Pruebas de plausibilidad física del motor (npx tsx tests/physics.test.ts)
 import { simulate, frameAt, type SimInput } from '../src/physics/sim';
+import { momentumSpeeds } from '../src/physics/momentum';
+import { refineSpeeds } from '../src/physics/marks';
 import { genericSpec } from '../src/vehicles/spec';
 import type { VehicleEntity, Drive } from '../src/model/types';
 
@@ -148,6 +150,30 @@ const check = (name: string, val: number, lo: number, hi: number, unit = '') => 
   check('Cruce: giro total de A tras el choque', rot('A'), 0, 270, '°');
   check('Cruce: ambos se detienen (s tras el choque)', Math.max(r.vehicles.get('A')!.restTime ?? 99, r.vehicles.get('B')!.restTime ?? 99) - t0, 0.5, 5, ' s');
   check('Cruce: energía disipada en deformación', (c?.energy ?? 0) / 1000, 40, 220, ' kJ');
+}
+// 10) Velocidades a partir del croquis: con las posiciones ② y ③ de un choque simulado con
+//     velocidades conocidas, la cantidad de movimiento las recupera.
+for (const [vA, vB] of [[60, 30], [45, 40], [80, 20]]) {
+  const lineX = (x0: number, x1: number, z: number) => [{ x: x0, z, h: null }, { x: x1, z, h: null }];
+  // frontal de A contra el centro del costado izquierdo de B
+  const A = car('A', 0, 0, 90, { path: lineX(-200, 200, 0), speed: vA, sync: true, abs: true, events: [], syncPoint: { x: 0.25, z: 0 } });
+  const B = car('B', 1.2, 0, 0, { path: [{ x: 1.2, z: 200, h: null }, { x: 1.2, z: -200, h: null }], speed: vB, sync: true, abs: true, events: [], syncPoint: { x: 1.2, z: -2.1 } });
+  const r = simulate(base([A, B], { end: 10 }));
+  const pose = (id: string, t: number) => {
+    const f = frameAt(r.vehicles.get(id)!, t);
+    return { x: f.x, z: f.z, h: f.h };
+  };
+  const t0 = r.contacts[0]?.t0 ?? 0;
+  const res = momentumSpeeds([
+    { v: A, col: pose('A', t0 - 0.005), fin: pose('A', 10), inHeading: 90, surface: 'asfalto', wet: false, prior: 50 },
+    { v: B, col: pose('B', t0 - 0.005), fin: pose('B', 10), inHeading: 0, surface: 'asfalto', wet: false, prior: 50 },
+  ]);
+  // y el afinado con simulaciones, partiendo de esas velocidades
+  const A2 = { ...A, marks: { col: pose('A', t0 - 0.005), fin: pose('A', 10) }, drive: { ...A.drive!, speed: res?.vIn.get('A') ?? 50 } };
+  const B2 = { ...B, marks: { col: pose('B', t0 - 0.005), fin: pose('B', 10) }, drive: { ...B.drive!, speed: res?.vIn.get('B') ?? 50 } };
+  refineSpeeds(base([A2, B2], { end: 10 }), [A2, B2]);
+  check(`Croquis ${vA}/${vB} km/h: velocidad de A recuperada`, A2.drive.speed, vA * 0.85, vA * 1.15, ' km/h');
+  check(`Croquis ${vA}/${vB} km/h: velocidad de B recuperada`, B2.drive.speed, vB * 0.7, vB * 1.3, ' km/h');
 }
 console.log(fails ? `\n${fails} comprobaciones fuera de rango` : '\nTodo dentro de rango');
 process.exit(fails ? 1 : 0);

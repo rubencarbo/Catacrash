@@ -308,6 +308,10 @@ export interface Drive {
   startS?: number;
   /** Velocidad calculada para que esté en su posición ① al empezar (si no, la indicada). */
   speedAuto?: boolean;
+  /** Posición ③ (centro y rumbo) en la que queda en reposo según el croquis (dato, no resultado). */
+  finPose?: Pose;
+  /** De dónde sale la velocidad: 'croquis' = calculada por cantidad de movimiento con ② y ③. */
+  speedFrom?: 'croquis';
   /** Posición ② (centro y rumbo) que debe tener exactamente en t = 0 (la pone el croquis). */
   colPose?: Pose;
   /** Frenada del conductor tras el choque (0–1; por defecto 0,6 pasados 0,8 s). 0 = no frena. */

@@ -543,6 +543,17 @@ export function analyze(world: World): Analysis {
         });
     }
   }
+  // coherencia entre la física y las posiciones finales del croquis (que son datos)
+  for (const a of out) {
+    const fx = sim.finalFix?.get(a.id);
+    if (!fx) continue;
+    const ok = fx.dist < 1 && fx.dh < 20;
+    const fair = fx.dist < 3 && fx.dh < 45;
+    factors.push({
+      level: ok ? 'info' : fair ? 'info' : 'medio',
+      text: `${a.label} termina en su posición final del croquis; con las velocidades calculadas la física lo dejaba a ${n1(fx.dist)} m y ${Math.round(fx.dh)}° de ella (coherencia ${ok ? 'buena' : fair ? 'aceptable' : 'baja: conviene revisar velocidades, frenadas o posiciones'}).`,
+    });
+  }
   if (p.env.wet) factors.push({ level: 'medio', text: 'El firme mojado alarga las distancias de frenado y reduce la velocidad máxima en curva.' });
   if (elev <= 6) factors.push({ level: elev > -6 ? 'medio' : lamps ? 'info' : 'medio', text: `Condiciones de luz: ${light}.` });
   if (p.env.fog > 0.05) factors.push({ level: 'medio', text: 'La niebla redujo la visibilidad.' });

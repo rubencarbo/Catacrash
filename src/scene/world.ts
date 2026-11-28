@@ -435,7 +435,7 @@ export class World {
     if (!vehicles.some((v) => this.isDriven(v))) {
       this.sim = null;
     } else {
-      this.sim = simulate(this.simInput(vehicles));
+      this.sim = simulate({ ...this.simInput(vehicles), exactFinals: true });
     }
     for (const v of vehicles) {
       this.clearObject(v.id);

@@ -634,14 +634,30 @@ function renderMarks(el: HTMLElement, ed: Editor, e: VehicleEntity) {
           h('output', {}, 'km/h'),
         ),
       ),
-      m.ini && m.col
+      m.col
         ? h(
             'label',
             { class: 'check' },
             h('input', { type: 'checkbox', checked: d.speedAuto !== false, onchange: (ev: Event) => edit(() => (d.speedAuto = (ev.target as HTMLInputElement).checked)) }),
-            'Calculada para que esté en ① al empezar (desmárcalo si sabes la velocidad)',
+            d.speedFrom === 'croquis'
+              ? 'Calculada con el croquis: de ② a ③ sale la velocidad tras el choque y, por cantidad de movimiento, la de llegada (desmárcalo si la sabes)'
+              : m.ini
+                ? 'Calculada para que esté en ① al empezar (desmárcalo si sabes la velocidad)'
+                : 'Calculada (desmárcalo si sabes la velocidad)',
           )
         : '',
+      (() => {
+        const fx = ed.world.sim?.finalFix.get(e.id);
+        if (!fx || !m.fin) return '';
+        const ok = fx.dist < 1 && fx.dh < 20;
+        const fair = fx.dist < 3 && fx.dh < 45;
+        return h(
+          'p',
+          { class: ok ? 'muted' : 'warn' },
+          `Termina exactamente en su ③. Coherencia con la física: ${ok ? 'buena' : fair ? 'aceptable' : 'baja'} (sin corregir habría quedado a ${fx.dist.toFixed(1).replace('.', ',')} m y ${Math.round(fx.dh)}°).` +
+            (ok ? '' : ' Revisa la velocidad, la frenada o las posiciones, o usa «Averiguar la velocidad».'),
+        );
+      })(),
       m.col
         ? h(
             'label',

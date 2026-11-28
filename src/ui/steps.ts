@@ -141,8 +141,8 @@ export function buildSteps(ed: Editor, host: HTMLElement, openFile: () => void) 
       done: () => !!ed.world.sim?.contacts.some((c) => c.peakForce > 2000),
       next: 'Indica velocidades',
       body: () => [
-        para('La app calcula el movimiento: cada vehículo recorre su camino de ① a ② <b>siguiendo la carretera</b> y está en ② justo en el instante del choque; después, la física decide el choque, las huellas, los daños y dónde quedan.'),
-        para('• Si <b>sabes la velocidad</b> o si <b>frenó</b>, indícalo en el panel del vehículo.<br>• Si conoces <b>dónde quedaron (③)</b>, «Averiguar velocidades» busca las que reproducen esas posiciones.<br>• En la barra de tiempo puedes añadir frenadas o volantazos con doble clic en la pista de cada vehículo.'),
+        para('Las posiciones del croquis son <b>datos</b> y se respetan: cada vehículo pasa por su ①, está en su ② en el instante del choque (en el punto de colisión) y termina en su ③.'),
+        para('• Las <b>velocidades</b> las calcula la app con ② y ③, como en un atestado: lo que recorre cada uno después del choque da su velocidad de salida y, por cantidad de movimiento, la de llegada. Luego unas simulaciones las afinan.<br>• En el panel del vehículo verás la <b>coherencia</b>: cuánto habría que corregir la física para llegar a ③. Si es baja, revisa posiciones, velocidades o frenadas.<br>• Si <b>sabes la velocidad</b> o si <b>frenó</b>, indícalo en el panel del vehículo. En la barra de tiempo puedes añadir frenadas o volantazos con doble clic en su pista.'),
         h(
           'div',
           { class: 'row wrap' },
