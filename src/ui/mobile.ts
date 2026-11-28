@@ -5,6 +5,7 @@ import type { VehicleEntity } from '../model/types';
 import { clear, h, toast } from './dom';
 import { openReport } from './reportDialog';
 import { openSketchReader } from './sketchDialog';
+import { layerBtn } from './navWidget';
 
 /**
  * Versión para el móvil (funciones básicas): ver la escena a pantalla completa con gestos, reproducir
@@ -75,7 +76,7 @@ export function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () =
       toast(player.camera === 'seguir' ? 'La cámara sigue al vehículo elegido (toca su chip abajo).' : 'Cámara libre.', 'info', 2500);
     },
   });
-  vpEl.append(h('div', { class: 'm-fabs' }, planBtn, followBtn, h('button', { class: 'm-fab', 'aria-label': 'Encuadrar', html: IC.frame, onclick: () => ed.frameAll() })));
+  vpEl.append(h('div', { class: 'm-fabs' }, planBtn, followBtn, h('button', { class: 'm-fab', 'aria-label': 'Encuadrar', html: IC.frame, onclick: () => ed.frameAll() }), layerBtn(ed, 'positions', 'm-fab'), layerBtn(ed, 'markings', 'm-fab')));
 
   // ---------- reproducción ----------
   const playBtn = h('button', { class: 'm-play', 'aria-label': 'Reproducir', html: IC.play, onclick: () => player.toggle() });

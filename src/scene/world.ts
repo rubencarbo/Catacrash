@@ -266,6 +266,20 @@ export class World {
     const o = buildProp(e.type, e.params, hashString(e.id));
     const wrap = new THREE.Group();
     wrap.add(o);
+    // objetos finos (señales, semáforos, postes, farolas…): un volumen invisible más grueso para
+    // poder agarrarlos con el ratón o el dedo
+    const box = new THREE.Box3().setFromObject(o);
+    if (!box.isEmpty()) {
+      const sx = box.max.x - box.min.x;
+      const sz = box.max.z - box.min.z;
+      const hgt = box.max.y - box.min.y;
+      if (Math.max(sx, sz) < 1.6 && hgt > 0.5) {
+        const r = 0.7;
+        const proxy = new THREE.Mesh(new THREE.CylinderGeometry(r, r, hgt, 10).translate((box.min.x + box.max.x) / 2, box.min.y + hgt / 2, (box.min.z + box.max.z) / 2), PICK_MAT);
+        proxy.userData.pickProxy = true;
+        wrap.add(proxy);
+      }
+    }
     this.placeProp(wrap, e);
     return wrap;
   }
@@ -284,6 +298,8 @@ export class World {
   sim: SimResult | null = null;
   private skids = new Map<string, Skids>();
   private ghosts = new Map<string, THREE.Object3D>();
+  /** Capas que se pueden ocultar: posiciones del croquis (① ② ③ y PC) y marcas viales. */
+  layers = loadLayers();
   private impactMarker: THREE.Object3D | null = null;
   /** Se llama tras cada simulación (para refrescar paneles). */
   onSim: (() => void) | null = null;
@@ -524,6 +540,7 @@ export class World {
       for (const pn of e.pins ?? []) ghosts.add(this.makeGhost(e, pn, `t = ${pn.t < 0 ? '−' : '+'}${Math.abs(pn.t).toFixed(2).replace('.', ',')} s`));
     }
     if (ghosts.children.length) {
+      ghosts.visible = this.layers.positions;
       this.root.add(ghosts);
       this.ghosts.set(e.id, ghosts);
       this.styleGhosts(e.id, this.store.selection?.id ?? null);
@@ -622,6 +639,7 @@ export class World {
     for (const m of [ring, b1, b2]) m.renderOrder = 9;
     g.add(ring, b1, b2);
     g.position.set(ip.x, this.surfaceHeight(ip.x, ip.z) + 0.05, ip.z);
+    g.visible = this.layers.positions;
     this.impactMarker = g;
     this.root.add(g);
   }
@@ -758,9 +776,39 @@ export class World {
   private addObject(e: Entity, o: THREE.Object3D) {
     o.userData.entityId = e.id;
     o.traverse((c) => (c.userData.entityId = e.id));
-    o.visible = !e.hidden;
     this.root.add(o);
     this.objects.set(e.id, o);
+    this.applyLayersTo(e, o);
+  }
+
+  /** ¿Es una marca vial entera (paso de peatones, línea de detención, flecha, cebreado)? */
+  private isMarking(e: Entity) {
+    return (e.kind === 'prop' && CATALOG[e.type]?.category === 'Marcas viales') || (e.kind === 'area' && e.material === 'cebreado');
+  }
+
+  private applyLayersTo(e: Entity, o: THREE.Object3D) {
+    o.visible = !e.hidden && (this.layers.markings || !this.isMarking(e));
+    // líneas pintadas de carreteras y glorietas
+    o.traverse((c) => {
+      const m = c as THREE.Mesh;
+      if (m.isMesh && m.material === MAT.marking) m.visible = this.layers.markings;
+    });
+  }
+
+  /** Muestra u oculta una capa (y lo recuerda en este navegador). */
+  setLayer(name: keyof Layers, on: boolean) {
+    this.layers[name] = on;
+    try {
+      localStorage.setItem('catacrash.capas', JSON.stringify(this.layers));
+    } catch {
+      /* sin almacenamiento */
+    }
+    for (const e of this.store.project.entities) {
+      const o = this.objects.get(e.id);
+      if (o) this.applyLayersTo(e, o);
+    }
+    for (const g of this.ghosts.values()) g.visible = this.layers.positions;
+    if (this.impactMarker) this.impactMarker.visible = this.layers.positions;
   }
 
   refreshOverlays() {
@@ -793,5 +841,24 @@ export class World {
   /** Objetos seleccionables con un clic. */
   pickables(): THREE.Object3D[] {
     return [...this.objects.values()].filter((o) => o.visible);
+  }
+}
+
+/** Material de los volúmenes de selección (invisibles, pero el rayo los encuentra). */
+const PICK_MAT = new THREE.MeshBasicMaterial({ visible: false });
+
+export interface Layers {
+  /** Posiciones de los vehículos del croquis (①, intermedias, ②, ③) y el punto de colisión. */
+  positions: boolean;
+  /** Marcas viales: líneas, pasos de peatones, líneas de detención con su rótulo, flechas, cebreados. */
+  markings: boolean;
+}
+
+function loadLayers(): Layers {
+  const def: Layers = { positions: true, markings: true };
+  try {
+    return { ...def, ...JSON.parse(localStorage.getItem('catacrash.capas') ?? '{}') };
+  } catch {
+    return def;
   }
 }

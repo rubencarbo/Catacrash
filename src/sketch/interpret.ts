@@ -165,10 +165,11 @@ const SIGN_CODE: Record<string, string> = { stop: 'stop', ceda: 'ceda', velocida
 const OBJ_TYPE: Record<string, string> = { arbol: 'arbol', farola: 'farola', poste: 'poste', edificio: 'edificio', contenedor: 'contenedor', bolardo: 'bolardo' };
 
 /**
- * Construye el proyecto. `imageUrl` es el croquis (ya con el papel transparente) para el calco;
+ * Construye el proyecto. `imageUrl` es el croquis (ya con el papel transparente) para el calco, que
+ * solo se pone en el suelo con `overlay`; `original` es la imagen tal cual, que se guarda con el caso;
  * `w`×`h` es el tamaño de la imagen que leyó la IA.
  */
-export function projectFromSketch(r: SketchResult, w: number, h: number, imageUrl: string | null, name?: string): { project: Project; assets: Map<string, string>; info: SketchBuildInfo } {
+export function projectFromSketch(r: SketchResult, w: number, h: number, imageUrl: string | null, name?: string, opts: { overlay?: boolean; original?: string | null } = {}): { project: Project; assets: Map<string, string>; info: SketchBuildInfo } {
   const warnings: string[] = [];
   const { s, from } = sketchScale(r, w, h);
   const phi = -(r.north_deg ?? 0);
@@ -421,7 +422,13 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
 
   // ---- Calco alineado ----
   const assets = new Map<string, string>();
-  if (imageUrl) {
+  // el croquis original se guarda con el caso (sale en el informe); en el suelo solo si se pide
+  if (opts.original) {
+    const asset = newId('img');
+    assets.set(asset, opts.original);
+    p.sketchAsset = asset;
+  }
+  if (imageUrl && opts.overlay) {
     const asset = newId('img');
     assets.set(asset, imageUrl);
     const ctr = W([w / 2, h / 2]);

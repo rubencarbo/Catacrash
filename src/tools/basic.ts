@@ -11,10 +11,22 @@ import { ICON } from '../ui/icons';
 /** Busca la entidad bajo el puntero. */
 export function pickEntity(ed: Editor, ev: ToolEvent): string | null {
   const hits = ev.ray.intersectObjects(ed.world.pickables(), true);
-  for (const hit of hits) {
+  const idOf = (hit: THREE.Intersection) => {
     let o: THREE.Object3D | null = hit.object;
     while (o && !o.userData.entityId) o = o.parent;
-    if (o?.userData.entityId) return o.userData.entityId as string;
+    return (o?.userData.entityId as string | undefined) ?? null;
+  };
+  // vehículos y objetos (señales, semáforos…) tienen preferencia sobre el firme que hay debajo o
+  // justo detrás: si el rayo pasa por uno a poca distancia del primer impacto, se elige ese
+  const first = hits.find((h) => idOf(h));
+  if (first) {
+    for (const hit of hits) {
+      if (hit.distance > first.distance + 3) break;
+      const id = idOf(hit);
+      const e = id ? ed.store.get(id) : null;
+      if (e && (e.kind === 'vehicle' || e.kind === 'prop')) return id;
+    }
+    return idOf(first);
   }
   // Calcos: por posición sobre el terreno
   if (ev.ground) {

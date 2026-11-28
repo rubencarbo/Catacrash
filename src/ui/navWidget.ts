@@ -10,6 +10,8 @@ const ICONS = {
   rotR: I('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>'),
   all: I('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   mouse: I('<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>'),
+  pos: I('<rect x="4" y="9" width="7" height="12" rx="1.5" stroke-dasharray="2.5 2"/><rect x="13" y="3" width="7" height="12" rx="1.5"/><path d="M7.5 9V7a2 2 0 0 1 2-2H13"/>'),
+  marks: I('<path d="M8 3L5 21M16 3l3 18"/><path d="M12 4v3M12 10v4M12 17v3"/>'),
 };
 
 /**
@@ -59,6 +61,7 @@ export function buildNavWidget(ed: Editor, host: HTMLElement) {
     h('div', { class: 'nav-col' }, btn(ICONS.rotL, 'Girar la vista a la izquierda (Q)', () => vp.rotateBy(-45)), btn(ICONS.rotR, 'Girar la vista a la derecha (E)', () => vp.rotateBy(45))),
     h('div', { class: 'nav-col' }, tilt, btn(ICONS.all, 'Ver todo el escenario', () => ed.frameAll())),
     mouseBtn,
+    h('div', { class: 'nav-col' }, layerBtn(ed, 'positions'), layerBtn(ed, 'markings')),
   );
   host.append(el);
   const needle = el.querySelector('.needle') as SVGGElement;
@@ -73,4 +76,30 @@ export function buildNavWidget(ed: Editor, host: HTMLElement) {
     if (tilt.textContent !== (top ? '3D' : 'Planta')) tilt.textContent = top ? '3D' : 'Planta';
   });
   return el;
+}
+
+const LAYER_TXT = {
+  positions: ['Posiciones de los vehículos (① ② ③ y punto de colisión)', 'posiciones de los vehículos'],
+  markings: ['Marcas viales (líneas, pasos de peatones, STOP pintado, flechas, cebreados)', 'marcas viales'],
+} as const;
+
+/** Botón para mostrar u ocultar una capa de la escena. */
+export function layerBtn(ed: Editor, name: 'positions' | 'markings', cls = 'nav-btn') {
+  const b = h('button', {
+    class: cls,
+    html: name === 'positions' ? ICONS.pos : ICONS.marks,
+    onclick: () => {
+      ed.world.setLayer(name, !ed.world.layers[name]);
+      upd();
+      toast(`${ed.world.layers[name] ? 'Se muestran' : 'Ocultas'} las ${LAYER_TXT[name][1]}.`, 'info', 2000);
+    },
+  });
+  const upd = () => {
+    const on = ed.world.layers[name];
+    b.classList.toggle('off', !on);
+    b.title = `${on ? 'Ocultar' : 'Mostrar'}: ${LAYER_TXT[name][0]}`;
+    b.setAttribute('aria-pressed', String(on));
+  };
+  upd();
+  return b;
 }

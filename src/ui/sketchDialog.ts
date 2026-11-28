@@ -136,7 +136,13 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
       r.summary ? h('p', { class: 'sketch-summary' }, r.summary) : null,
       h('div', { class: 'sketch-cols' }, h('div', {}, sec('Vías', roads), sec('Vehículos', veh)), h('div', {}, sec('Otros elementos', other.map(li)), sec('Textos', texts))),
       r.uncertainties?.length ? sec('Dudas', r.uncertainties.map(li)) : null,
-      h('p', { class: 'muted' }, 'Después podrás arrastrar cualquier posición que no encaje con el calco: la app recalcula el accidente.'),
+      h(
+        'label',
+        { class: 'check' },
+        h('input', { type: 'checkbox', checked: withTracing, onchange: (e: Event) => (withTracing = (e.target as HTMLInputElement).checked) }),
+        'Poner también el croquis en el suelo, transparente, para comparar (se puede quitar después)',
+      ),
+      h('p', { class: 'muted' }, 'Las posiciones del croquis se respetan. Si alguna está mal leída, la puedes mover en el ordenador y la app recalcula el accidente.'),
       h(
         'div',
         { class: 'row end' },
@@ -148,18 +154,20 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
     );
   };
 
+  let withTracing = false;
   const build = async (r: SketchResult, w: number, hh: number) => {
-    const { url } = await readImage(image, true);
+    const tracing = withTracing ? (await readImage(image, true)).url : null;
+    const original = (await readImage(image, false)).url;
     close();
-    await buildSketchScene(ed, r, w, hh, url, opts.name);
+    await buildSketchScene(ed, r, w, hh, tracing, opts.name, { overlay: withTracing, original });
   };
 
   void intro();
 }
 
 /** Monta el escenario a partir de una lectura (también lo usan las pruebas). */
-export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, hh: number, imageUrl: string | null, name?: string, opts: { fit?: boolean } = {}) {
-  const { project, assets, info } = projectFromSketch(r, w, hh, imageUrl, name);
+export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, hh: number, imageUrl: string | null, name?: string, opts: { fit?: boolean; overlay?: boolean; original?: string | null } = {}) {
+  const { project, assets, info } = projectFromSketch(r, w, hh, imageUrl, name, { overlay: opts.overlay ?? !!imageUrl, original: opts.original ?? null });
   ed.store.load(project, assets);
   ed.setTool('select');
   await new Promise((res) => setTimeout(res, 300));
@@ -172,7 +180,7 @@ export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, h
   if (box.isEmpty()) ed.frameAll();
   else ed.vp.frameBox(box.expandByScalar(12));
   const veh = info.vehicles.map((v) => `${v.label} (${v.positions.join(', ')})`).join(' · ');
-  toast(`Escenario creado desde el croquis: ${info.roads} vía(s), ${info.vehicles.length} vehículo(s) ${veh ? `— ${veh}` : ''}. Escala: ${info.scale.toFixed(3)} m/px según ${info.scaleFrom}. ${document.body.classList.contains('mobile') ? 'Toca cada vehículo para ver sus velocidades y la coherencia con el croquis.' : 'Revisa las posiciones sobre el calco y arrastra las que no encajen.'}`, 'info', 14000);
+  toast(`Escenario creado desde el croquis: ${info.roads} vía(s), ${info.vehicles.length} vehículo(s) ${veh ? `— ${veh}` : ''}. Escala: ${info.scale.toFixed(3)} m/px según ${info.scaleFrom}. ${document.body.classList.contains('mobile') ? 'Toca cada vehículo para ver sus velocidades y la coherencia con el croquis.' : 'Si alguna posición está mal leída, arrástrala y la app recalcula.'}`, 'info', 14000);
   if (info.warnings.length) setTimeout(() => toast(info.warnings.slice(0, 3).join(' · '), 'info', 12000), 600);
   // las velocidades no las dice el dibujo: salen de ② y ③ por cantidad de movimiento. Solo si eso no
   // es posible (choque frontal puro o alcance: direcciones paralelas) se buscan por simulación.

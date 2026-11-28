@@ -213,7 +213,7 @@ function makeSight(world: World, surfaceH: (x: number, z: number) => number) {
     rc.set(a, d);
     rc.far = dist - 0.5;
     rc.near = 0.3;
-    const hit = rc.intersectObjects(occluders, true).find((h) => (h.object as THREE.Mesh).isMesh && !(h.object.userData?.noOcclude));
+    const hit = rc.intersectObjects(occluders, true).find((h) => (h.object as THREE.Mesh).isMesh && !h.object.userData?.noOcclude && !h.object.userData?.pickProxy);
     return !hit;
   };
 }

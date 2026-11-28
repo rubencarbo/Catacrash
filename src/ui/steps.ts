@@ -75,7 +75,7 @@ export function buildSteps(ed: Editor, host: HTMLElement, openFile: () => void) 
     {
       id: 'refs',
       label: 'Croquis y fotos',
-      done: () => refsSkipped || p().entities.some((e) => e.kind === 'overlay' || e.kind === 'photo'),
+      done: () => refsSkipped || !!p().sketchAsset || p().entities.some((e) => e.kind === 'overlay' || e.kind === 'photo'),
       next: 'Añade el croquis o las fotos',
       body: () => [
         para('<b>Opcional, pero ayuda mucho</b>: sirven de guía para dibujar el lugar y colocar los vehículos.'),

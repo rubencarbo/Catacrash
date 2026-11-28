@@ -446,6 +446,8 @@ export interface Project {
   impact?: { x: number; z: number } | null;
   /** El punto de colisión lo fija el croquis (PC): no se recalcula a partir de las posiciones ②. */
   impactLocked?: boolean;
+  /** Imagen del croquis original (id de la imagen guardada), si la escena se creó leyéndolo. */
+  sketchAsset?: string;
   /** Notas del caso (p. ej. lo leído en el croquis: resumen, causa, sentidos). */
   notes?: string;
 }
