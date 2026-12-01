@@ -178,6 +178,12 @@ export class Editor {
     this.pointers.add(e.pointerId);
     this.cancelHold();
     if (e.button !== 0) return;
+    // etiquetas y símbolos de la escena (A, A1, PC, señal…): pulsar y arrastrar mueve su elemento
+    const tag = tgt.closest('[data-entity],[data-pc]') as HTMLElement | null;
+    if (tag && (this.tool.id === 'select' || this.touchMode) && this.pointers.size === 1) {
+      e.preventDefault();
+      if (this.grabTag(tag, e)) return;
+    }
     // móvil: solo la pulsación larga mueve elementos (con dos dedos, nunca)
     if (this.touchMode) {
       if (this.pointers.size === 1) this.startHold(e, 450);
@@ -228,10 +234,54 @@ export class Editor {
         this.startDial(id!, 'move', ev, e);
         return;
       }
+      // huellas, muros, vallas, guardarraíles…: estrechos, se arrastran directamente
+      if (ent && ent.kind === 'linear' && this.tool.id === 'select' && this.startEntityMove(id!, ev)) return;
     }
     if (this.tool.down?.(ev)) this.capture();
     // carreteras, áreas, vallas, glorietas, fotos…: mantener pulsado sin mover y arrastrar
     else if (this.tool.id === 'select') this.startHold(e, 400);
+  }
+
+  /** Empieza a mover el elemento de una etiqueta o símbolo (vehículo, posición, señal, PC…). */
+  private grabTag(tag: HTMLElement, pe: PointerEvent): boolean {
+    const ev = this.event(pe);
+    const pc = tag.dataset.pc;
+    if (pc) {
+      const obj = this.world.collisionObjects().find((o) => o.userData.collision === pc);
+      if (!obj) return false;
+      this.pcDrag = { id: pc, obj, moved: false };
+      this.pressConsumed = true;
+      this.capture();
+      return true;
+    }
+    const id = tag.dataset.entity!;
+    const ent = this.store.get(id);
+    if (!ent) return false;
+    const mark = tag.dataset.mark;
+    if (mark && ent.kind === 'vehicle') {
+      this.startDial(id, 'move', ev, pe, mark);
+      this.selectMark(id, mark);
+      return true;
+    }
+    if (ent.kind === 'vehicle' || ent.kind === 'prop') {
+      this.startDial(id, 'move', ev, pe);
+      if (this.store.selection?.id !== id) this.select(id);
+      return true;
+    }
+    return this.startEntityMove(id, ev);
+  }
+
+  /** Mover un elemento entero (carretera, huella, muro, glorieta, foto…) con el puntero. */
+  private startEntityMove(id: string, ev: ToolEvent): boolean {
+    const ent = this.store.get(id);
+    const obj = this.world.objects.get(id);
+    if (!ent || !obj || !ev.ground || ent.kind === 'overlay') return false;
+    this.select(id);
+    this.entMove = { id, obj, start: ev.ground.clone(), base: obj.position.clone(), dx: 0, dz: 0 };
+    this.pressConsumed = true;
+    this.capture();
+    this.vp.renderer.domElement.style.cursor = 'grabbing';
+    return true;
   }
 
   // ---------- mantener pulsado para mover ----------
@@ -289,14 +339,7 @@ export class Editor {
       if (ent.kind === 'vehicle' || ent.kind === 'prop') {
         this.startDial(id, 'move', ev, pe);
         if (this.store.selection?.id !== id) this.select(id);
-      } else {
-        const obj = this.world.objects.get(id);
-        if (!obj || !ev.ground || ent.kind === 'overlay') return;
-        this.select(id);
-        this.entMove = { id, obj, start: ev.ground.clone(), base: obj.position.clone(), dx: 0, dz: 0 };
-        this.capture();
-        this.vp.renderer.domElement.style.cursor = 'grabbing';
-      }
+      } else if (!this.startEntityMove(id, ev)) return;
       label = ent.name || 'el elemento';
     }
     navigator.vibrate?.(25);

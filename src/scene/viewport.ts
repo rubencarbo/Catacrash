@@ -141,6 +141,15 @@ export class Viewport {
       const g = this.groundHeight(c.x, c.z) + 1.2;
       if (c.y < g) c.y = g;
     }
+    // el plano de corte cercano acompaña a la distancia: con la cámara lejos (plano 2D) así hay
+    // precisión de profundidad para que las marcas pintadas no se hundan en el asfalto
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    // (con la vista del conductor la cámara va pegada al vehículo: corte cercano mínimo)
+    const near = this.plano ? Math.min(20, Math.max(0.1, dist * 0.02)) : Math.min(2, Math.max(0.1, dist * 0.004));
+    if (Math.abs(near - this.camera.near) > near * 0.2) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
     for (const cb of this.frameCbs) cb(dt);
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);

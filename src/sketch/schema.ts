@@ -89,7 +89,10 @@ export interface SketchResult {
   uncertainties?: string[];
 }
 
-export function sketchPrompt(w: number, h: number) {
+export function sketchPrompt(w: number, h: number, photos = 0) {
+  const photoNote = photos
+    ? `\n\nADEMÁS se adjuntan ${photos} foto(s) del lugar (las imágenes siguientes a la primera). Úsalas solo para COMPLETAR y precisar lo que el croquis no dice o dice de forma imprecisa: tipo de vía, número de carriles y su anchura aparente, arcenes, aceras, marcas viales (líneas, STOP pintado, pasos de peatones), señales verticales, semáforos, farolas, postes, árboles, muros, vallas y guardarraíles. Sitúa esos elementos en las coordenadas del CROQUIS (primera imagen), en el lugar que les corresponda según las fotos, y añade \"from_photo\": true a los que solo se ven en las fotos. Las posiciones de los vehículos, los puntos de colisión y las huellas salen SOLO del croquis.`
+    : '';
   return `Eres un experto en reconstrucción de accidentes de tráfico. La imagen adjunta es un CROQUIS de un accidente (normalmente dibujado a mano por la policía o por un implicado; puede ser una foto del papel, torcida o con sombras). Mide ${w} × ${h} píxeles. Léelo con atención e interpreta TODOS sus elementos para reconstruir la escena en planta.
 
 Convenciones de coordenadas (obligatorias):
@@ -124,7 +127,7 @@ Devuelve SOLO un objeto JSON (sin texto alrededor) con esta forma:
   "uncertainties": ["lo que no está claro"]
 }
 
-Sé preciso con las coordenadas (son lo que se usará para dibujar la escena) y no inventes elementos que no estén en el dibujo.`;
+Sé preciso con las coordenadas (son lo que se usará para dibujar la escena) y no inventes elementos que no estén en el dibujo${photos ? ' o en las fotos' : ''}.${photoNote}`;
 }
 
 /** Saca el primer objeto JSON de un texto (por si viene en un bloque de código o con texto alrededor). */

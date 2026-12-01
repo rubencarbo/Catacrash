@@ -11,6 +11,8 @@ const ROLE_TXT: Record<string, string> = { ini: 'inicial', col: 'choque', fin: '
 
 interface Opts {
   name?: string;
+  /** Fotos del lugar elegidas de antemano. */
+  photos?: Blob[];
   /** Hay un escenario con contenido que se sustituirá. */
   replaces?: boolean;
 }
@@ -45,6 +47,46 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
 
   const img = () => h('div', { class: 'paste-preview' }, h('img', { src: preview, alt: 'Croquis' }));
 
+  // fotos del lugar (opcionales): ayudan a la IA a completar la vía, señales y objetos
+  const photos: Blob[] = [...(opts.photos ?? [])];
+  const photoUrls = new Map<Blob, string>();
+  const photoBox = () => {
+    const box = h('div', { class: 'sk-photos' });
+    const render = () => {
+      clear(box);
+      box.append(
+        h('div', { class: 'sk-photos-head' }, h('b', {}, 'Fotos del lugar'), h('span', { class: 'muted' }, ' (opcional, hasta 4): ayudan a reconocer carriles, señales, farolas, árboles, muros…')),
+        h(
+          'div',
+          { class: 'sk-thumbs' },
+          ...photos.map((p, i) => {
+            if (!photoUrls.has(p)) photoUrls.set(p, URL.createObjectURL(p));
+            return h('div', { class: 'sk-thumb' }, h('img', { src: photoUrls.get(p)!, alt: `Foto ${i + 1}` }), h('button', { class: 'sk-x', title: 'Quitar esta foto', onclick: () => (photos.splice(i, 1), render()) }, '✕'));
+          }),
+          photos.length < 4
+            ? h(
+                'label',
+                { class: 'sk-add' },
+                h('input', {
+                  type: 'file',
+                  accept: 'image/*',
+                  multiple: true,
+                  style: 'display:none',
+                  onchange: (e: Event) => {
+                    for (const f of [...((e.target as HTMLInputElement).files ?? [])]) if (photos.length < 4) photos.push(f);
+                    render();
+                  },
+                }),
+                '+ Añadir fotos',
+              )
+            : '',
+        ),
+      );
+    };
+    render();
+    return box;
+  };
+
   const intro = async () => {
     clear(card);
     const mode = await visionMode();
@@ -71,14 +113,15 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
       return;
     }
     card.append(
-      h('p', {}, 'Claude mirará el dibujo y reconocerá las vías y el cruce, cada vehículo con sus posiciones (1 inicial, 2 choque, 3 final o PF), el punto de colisión (PC), las señales (STOP, ceda…) y los textos. Con eso se monta el escenario a escala real y el croquis queda debajo como calco para comparar.'),
+      h('p', {}, 'Claude mirará el dibujo y reconocerá las vías y el cruce, cada vehículo con todas sus posiciones (1, 2, 3… o PF), los puntos de colisión (PC), las huellas, las señales y los textos. Con eso se monta el escenario a escala real en el plano 2D, para revisarlo.'),
+      photoBox(),
       h('p', { class: 'muted' }, mode === 'claude' ? 'Se usa Claude con tu cuenta de claude.ai; la primera vez te pedirá permiso para enviar la imagen.' : 'Se usa tu clave de la API de Anthropic.'),
       h(
         'div',
         { class: 'row end' },
         h('button', { class: 'btn', onclick: asTracing }, 'Solo como calco'),
         h('button', { class: 'btn', onclick: close }, 'Cancelar'),
-        h('button', { class: 'btn primary big', onclick: run }, 'Leer el croquis'),
+        h('button', { class: 'btn primary big', onclick: run }, 'Leer el croquis y montar la escena'),
       ),
     );
   };
@@ -102,6 +145,7 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
           status.textContent = `Interpretando elementos… (${n} caracteres)`;
         },
         abort.signal,
+        photos,
       );
       clearInterval(tick);
       review(res.result, res.width, res.height);
@@ -160,16 +204,17 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
   const build = async (r: SketchResult, w: number, hh: number) => {
     const tracing = withTracing ? (await readImage(image, true)).url : null;
     const original = (await readImage(image, false)).url;
+    const site = await Promise.all(photos.map(async (p) => (await readImage(p, false)).url));
     close();
-    await buildSketchScene(ed, r, w, hh, tracing, opts.name, { overlay: withTracing, original });
+    await buildSketchScene(ed, r, w, hh, tracing, opts.name, { overlay: withTracing, original, photos: site });
   };
 
   void intro();
 }
 
 /** Monta el escenario a partir de una lectura (también lo usan las pruebas). */
-export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, hh: number, imageUrl: string | null, name?: string, opts: { fit?: boolean; overlay?: boolean; original?: string | null } = {}) {
-  const { project, assets, info } = projectFromSketch(r, w, hh, imageUrl, name, { overlay: opts.overlay ?? !!imageUrl, original: opts.original ?? null });
+export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, hh: number, imageUrl: string | null, name?: string, opts: { fit?: boolean; overlay?: boolean; original?: string | null; photos?: string[] } = {}) {
+  const { project, assets, info } = projectFromSketch(r, w, hh, imageUrl, name, { overlay: opts.overlay ?? !!imageUrl, original: opts.original ?? null, photos: opts.photos ?? [] });
   ed.store.load(project, assets);
   ed.setTool('select');
   await new Promise((res) => setTimeout(res, 300));

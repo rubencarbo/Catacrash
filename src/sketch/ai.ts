@@ -108,15 +108,22 @@ const SAMPLE_MSG: Record<string, string> = {
  * Pide la interpretación del croquis. `onProgress` recibe el texto que se va generando
  * (para mostrar que avanza).
  */
-export async function readSketch(image: Blob, onProgress?: (chars: number) => void, signal?: AbortSignal): Promise<{ result: SketchResult; width: number; height: number; dataUrl: string }> {
+export async function readSketch(image: Blob, onProgress?: (chars: number) => void, signal?: AbortSignal, photos: Blob[] = []): Promise<{ result: SketchResult; width: number; height: number; dataUrl: string }> {
   const prep = await prepareImage(image);
-  const prompt = sketchPrompt(prep.width, prep.height);
   const sample = await sampleWithImages();
+  // fotos del lugar (opcionales): ayudan a completar la vía, las señales y los objetos
+  let maxPhotos = 4;
+  if (sample) {
+    const lim = await sample.limits().catch(() => null);
+    maxPhotos = Math.max(0, Math.min(4, (lim?.images?.maxCount ?? 5) - 1));
+  }
+  const ph = await Promise.all(photos.slice(0, maxPhotos).map((b) => prepareImage(b, 1000)));
+  const prompt = sketchPrompt(prep.width, prep.height, ph.length);
   let raw: unknown;
   if (sample) {
     try {
       raw = await sample.json(prompt, {
-        images: [prep.blob],
+        images: [prep.blob, ...ph.map((p) => p.blob)],
         modelTier: 'complex',
         cache: false,
         signal,
@@ -129,15 +136,15 @@ export async function readSketch(image: Blob, onProgress?: (chars: number) => vo
   } else {
     const key = getApiKey();
     if (!key) throw new VisionError('Para leer el croquis hace falta Claude: abre la app en claude.ai o guarda una clave de la API de Anthropic.', 'no_key');
-    raw = await readWithApiKey(key, prompt, prep.dataUrl, onProgress, signal);
+    raw = await readWithApiKey(key, prompt, [prep.dataUrl, ...ph.map((p) => p.dataUrl)], onProgress, signal);
   }
   return { result: normalizeSketch(raw), width: prep.width, height: prep.height, dataUrl: prep.dataUrl };
 }
 
-async function readWithApiKey(key: string, prompt: string, dataUrl: string, onProgress?: (n: number) => void, signal?: AbortSignal): Promise<unknown> {
+async function readWithApiKey(key: string, prompt: string, dataUrls: string[], onProgress?: (n: number) => void, signal?: AbortSignal): Promise<unknown> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
-  const data = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const images = dataUrls.map((u) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: u.slice(u.indexOf(',') + 1) } }));
   try {
     const stream = client.beta.messages.stream(
       {
@@ -151,7 +158,7 @@ async function readWithApiKey(key: string, prompt: string, dataUrl: string, onPr
           {
             role: 'user',
             content: [
-              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } },
+              ...images,
               { type: 'text', text: prompt },
             ],
           },

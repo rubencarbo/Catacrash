@@ -24,7 +24,7 @@ export function pickEntity(ed: Editor, ev: ToolEvent): string | null {
       if (hit.distance > first.distance + 3) break;
       const id = idOf(hit);
       const e = id ? ed.store.get(id) : null;
-      if (e && (e.kind === 'vehicle' || e.kind === 'prop')) return id;
+      if (e && (e.kind === 'vehicle' || e.kind === 'prop' || e.kind === 'linear')) return id;
     }
     return idOf(first);
   }

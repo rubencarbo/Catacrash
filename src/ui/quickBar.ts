@@ -102,8 +102,18 @@ export function buildQuickBar(ed: Editor, host: HTMLElement) {
       );
       if (!v.drive && !v.marks) el.append(b(IC.go, 'Darle movimiento: ruta por su carril y velocidad (luego la ajustas)', () => giveMotion(ed, v), 'Mover'));
       else if (v.drive) el.append(b(IC.fit, 'Averiguar la velocidad a partir de lo observado (posición final, daños, huellas)', () => openFitDialog(ed, e.id), 'Ajustar'));
+    } else if (e.kind === 'prop') {
+      // señales, semáforos, farolas…: arrastrar para mover, flechas para girar
+      el.append(
+        h('span', { class: 'qb-lab' }, 'Arrástralo para moverlo · Girar:'),
+        b(IC.left, 'Girar 15° a la izquierda', () => rotateBy(ed, e.id, -15), '15°'),
+        b(IC.right, 'Girar 15° a la derecha', () => rotateBy(ed, e.id, 15), '15°'),
+        b(IC.right, 'Girar 90° a la derecha', () => rotateBy(ed, e.id, 90), '90°'),
+        b(IC.flip, 'Darle la vuelta (180°)', () => rotateBy(ed, e.id, 180)),
+        b(IC.align, 'Alinear con la carretera', () => alignToRoad(ed, e.id)),
+      );
     } else {
-      el.append(b(IC.left, 'Girar 15° a la izquierda', () => rotateBy(ed, e.id, -15)), b(IC.right, 'Girar 15° a la derecha', () => rotateBy(ed, e.id, 15)));
+      el.append(h('span', { class: 'qb-lab' }, 'Arrástralo para moverlo'));
     }
     el.append(
       b(IC.copy, 'Duplicar (Ctrl+D)', () => ed.duplicateSelection()),

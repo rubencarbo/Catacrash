@@ -118,7 +118,7 @@ export const MAT = {
   berm: std({ map: noiseTexture([128, 120, 92], 46, { seed: 13, speckles: 2600 }), roughness: 1 }),
   paver: std({ map: paverTexture(), roughness: 0.9 }),
   hatch: std({ map: hatchTexture(), roughness: 0.92 }),
-  marking: std({ color: 0xf2f2ee, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  marking: std({ color: 0xf2f2ee, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
   terrain: std({
     map: noiseTexture([200, 200, 200], 60, { seed: 11, speckles: 3000 }),
     vertexColors: true,

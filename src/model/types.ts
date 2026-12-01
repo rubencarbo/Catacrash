@@ -470,6 +470,8 @@ export interface Project {
   stage?: 'plano' | 'animacion';
   /** El punto de colisión lo fija el croquis (PC): no se recalcula a partir de las posiciones ②. */
   impactLocked?: boolean;
+  /** Fotos del lugar usadas para montar la escena (ids de imágenes guardadas). */
+  sitePhotos?: string[];
   /** Imagen del croquis original (id de la imagen guardada), si la escena se creó leyéndolo. */
   sketchAsset?: string;
   /** Notas del caso (p. ej. lo leído en el croquis: resumen, causa, sentidos). */

@@ -169,7 +169,7 @@ const OBJ_TYPE: Record<string, string> = { arbol: 'arbol', farola: 'farola', pos
  * solo se pone en el suelo con `overlay`; `original` es la imagen tal cual, que se guarda con el caso;
  * `w`×`h` es el tamaño de la imagen que leyó la IA.
  */
-export function projectFromSketch(r: SketchResult, w: number, h: number, imageUrl: string | null, name?: string, opts: { overlay?: boolean; original?: string | null } = {}): { project: Project; assets: Map<string, string>; info: SketchBuildInfo } {
+export function projectFromSketch(r: SketchResult, w: number, h: number, imageUrl: string | null, name?: string, opts: { overlay?: boolean; original?: string | null; photos?: string[] } = {}): { project: Project; assets: Map<string, string>; info: SketchBuildInfo } {
   const warnings: string[] = [];
   const { s, from } = sketchScale(r, w, h);
   const phi = -(r.north_deg ?? 0);
@@ -443,6 +443,14 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
     const asset = newId('img');
     assets.set(asset, opts.original);
     p.sketchAsset = asset;
+  }
+  // fotos del lugar que acompañaron al croquis (salen en el informe)
+  if (opts.photos?.length) {
+    p.sitePhotos = opts.photos.map((u) => {
+      const id = newId('img');
+      assets.set(id, u);
+      return id;
+    });
   }
   if (imageUrl && opts.overlay) {
     const asset = newId('img');

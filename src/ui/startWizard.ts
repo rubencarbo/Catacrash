@@ -146,7 +146,7 @@ export function openStartWizard(ed: Editor, opts: Opts = {}) {
       card.append(
         back(),
         h('h2', {}, 'A partir del croquis dibujado a mano'),
-        h('p', { class: 'muted' }, 'Foto o escaneo del croquis del atestado. La app lo lee: reconoce las vías y el cruce, cada vehículo con sus posiciones (1, 2, 3 o PF), el punto de colisión (PC), las señales y los textos, y monta el escenario a escala con el croquis debajo como calco.'),
+        h('p', { class: 'muted' }, 'Elige la foto o el escaneo del croquis. En el paso siguiente puedes añadir fotos del lugar: la app lee el croquis (vías, vehículos con todas sus posiciones, puntos de colisión, huellas, señales, textos), usa las fotos para completar carriles, señales y objetos, y monta el escenario a escala en el plano 2D para que lo revises.'),
         nameField(),
         dropZone('Croquis (foto o escaneo)', (b) => {
           close();
@@ -307,10 +307,10 @@ export function openStartWizard(ed: Editor, opts: Opts = {}) {
       h(
         'div',
         { class: 'start-grid' },
-        c('tpl', 'Carretera tipo', 'Recta, curva, cruce en T o en X, glorieta… lista en un clic.', views.tpl, 'primary'),
+        c('sketch', 'Croquis + fotos del lugar', 'La app lee el croquis (y las fotos) y monta la escena en un plano 2D.', views.sketch, 'primary'),
+        c('tpl', 'Carretera tipo', 'Recta, curva, cruce en T o en X, glorieta… lista en un clic.', views.tpl),
         c('air', 'Captura aérea', 'Google Maps (satélite), ortofoto o plano. Se calca y se pone a escala.', views.air),
         c('photo', 'Fotos del lugar', 'Fotos a pie de calle o capturas de Street View, encajadas en 3D.', views.photo),
-        c('sketch', 'Croquis a mano', 'La app lee el dibujo del atestado y monta la escena.', views.sketch),
         c('geo', 'Lugar real (España)', 'Coordenadas o dirección: ortofoto y relieve del IGN.', views.geo),
         c('demo', opts.exampleLoaded ? 'Ver el ejemplo' : 'Abrir el ejemplo', 'Una colisión frontal en curva ya reconstruida, para explorar.', () => {
           if (!opts.exampleLoaded) {

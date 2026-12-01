@@ -296,11 +296,14 @@ export function openReport(ed: Editor) {
     // Lo que dice el croquis (si se leyó)
     const notes = ed.store.project.notes?.trim();
     const skUrl = ed.store.project.sketchAsset ? ed.store.assets.get(ed.store.project.sketchAsset) : null;
-    if (notes || skUrl)
+    if (notes || skUrl || ed.store.project.sitePhotos?.length)
       card.append(
         sec(
           'Según el croquis',
           skUrl ? h('img', { class: 'report-sketch', src: skUrl, alt: 'Croquis original' }) : null,
+          ed.store.project.sitePhotos?.length
+            ? h('div', { class: 'report-photos' }, ...ed.store.project.sitePhotos.map((id) => ed.store.assets.get(id)).filter((u): u is string => !!u).map((u, i) => h('img', { src: u, alt: `Foto del lugar ${i + 1}` })))
+            : null,
           ...(notes ? notes.split('\n').map((l) => h('p', {}, l)) : []),
         ),
       );

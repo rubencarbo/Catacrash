@@ -242,7 +242,7 @@ export class World {
     if (!e) return;
     switch (e.kind) {
       case 'linear':
-        this.addObject(e, buildLinear(e as LinearEntity, this.terrain));
+        this.addObject(e, buildLinear(e as LinearEntity, this.terrain, (x, z) => this.surfaceHeight(x, z)));
         break;
       case 'prop':
         this.addObject(e, this.makeProp(e));
@@ -266,11 +266,30 @@ export class World {
     const o = buildProp(e.type, e.params, hashString(e.id));
     const wrap = new THREE.Group();
     wrap.add(o);
+    // marcas viales (línea de detención y su rótulo, paso de peatones, flechas): siempre por
+    // encima del asfalto, aunque el firme tenga bombeo o la vía esté un poco elevada
+    if (CATALOG[e.type]?.category === 'Marcas viales') {
+      o.position.y += 0.03;
+      o.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (!m.isMesh) return;
+        const fix = (mm: THREE.Material) => {
+          const k = mm.clone();
+          k.polygonOffset = true;
+          k.polygonOffsetFactor = -6;
+          k.polygonOffsetUnits = -12;
+          return k;
+        };
+        m.material = Array.isArray(m.material) ? m.material.map(fix) : fix(m.material);
+        m.renderOrder = 3;
+      });
+    }
     // símbolo para el plano 2D (desde arriba, una señal o una farola apenas se ven)
     const sym = planoSymbol(e);
     if (sym) {
       const div = document.createElement('div');
       div.className = 'plano-sym';
+      div.dataset.entity = e.id;
       div.innerHTML = sym;
       div.title = e.name;
       const lbl = new CSS2DObject(div);
@@ -285,7 +304,7 @@ export class World {
       const sz = box.max.z - box.min.z;
       const hgt = box.max.y - box.min.y;
       if (Math.max(sx, sz) < 1.6 && hgt > 0.5) {
-        const r = 0.7;
+        const r = 1.0;
         const proxy = new THREE.Mesh(new THREE.CylinderGeometry(r, r, hgt, 10).translate((box.min.x + box.max.x) / 2, box.min.y + hgt / 2, (box.min.z + box.max.z) / 2), PICK_MAT);
         proxy.userData.pickProxy = true;
         wrap.add(proxy);
@@ -498,6 +517,7 @@ export class World {
       });
     const div = document.createElement('div');
     div.className = 'label vehicle';
+    div.dataset.entity = e.id;
     div.textContent = e.label || e.name;
     div.style.setProperty('--chip', e.color);
     const lbl = new CSS2DObject(div);
@@ -531,7 +551,13 @@ export class World {
       for (const mk of marks) {
         const g = this.makeGhost(e, mk.pose, mk.label, mk.role, mk.role === 'fin' || mk.role === 'post' ? crashedModel : intactModel);
         g.userData.mark = mk.key;
-        g.traverse((c) => (c.userData.mark = mk.key));
+        g.traverse((c) => {
+          c.userData.mark = mk.key;
+          if (c instanceof CSS2DObject) {
+            c.element.dataset.entity = e.id;
+            c.element.dataset.mark = mk.key;
+          }
+        });
         ghosts.add(g);
       }
       // recorrido deducido (punteado)
@@ -672,6 +698,7 @@ export class World {
       g.add(ring, b1, b2);
       const div = document.createElement('div');
       div.className = 'label pc-tag';
+      div.dataset.pc = ip.id;
       div.textContent = pts.length > 1 ? `PC${i + 1}` : 'PC';
       if (ip.note) div.title = ip.note;
       const lbl = new CSS2DObject(div);

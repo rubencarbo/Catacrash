@@ -77,7 +77,7 @@ function posts(S: PathSample[], spacing: number, geo: THREE.BufferGeometry, mat:
   return inst;
 }
 
-export function buildLinear(e: LinearEntity, terrain: Terrain): THREE.Group {
+export function buildLinear(e: LinearEntity, terrain: Terrain, surfaceH?: (x: number, z: number) => number): THREE.Group {
   const g = new THREE.Group();
   g.name = e.name;
   const P = e.params;
@@ -118,14 +118,22 @@ export function buildLinear(e: LinearEntity, terrain: Terrain): THREE.Group {
       const n = Math.max(1, Math.round(num(P.ruedas, 2)));
       const sep = num(P.separacion, 1.5);
       const w = num(P.ancho, 0.22) / 2;
+      // apoyada en la superficie real (la calzada puede estar por encima del terreno)
+      if (surfaceH) for (const q of S) q.y = surfaceH(q.x, q.z);
       const mat = new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
       for (let i = 0; i < n; i++) {
         const o = (i - (n - 1) / 2) * sep;
-        const m = new THREE.Mesh(extrude(S, [[o + w, 0.02], [o - w, 0.02], [o - w, 0.035], [o + w, 0.035]], ground), mat);
+        const m = new THREE.Mesh(extrude(S, [[o + w, 0.025], [o - w, 0.025], [o - w, 0.045], [o + w, 0.045]], ground), mat);
         m.renderOrder = 3;
         m.userData.noOcclude = true;
         g.add(m);
       }
+      // zona de agarre invisible que cubre toda la huella (también entre las franjas)
+      const half = ((n - 1) * sep) / 2 + w + 0.3;
+      const pick = new THREE.Mesh(extrude(S, [[half, 0.02], [-half, 0.02], [-half, 0.06], [half, 0.06]], ground), new THREE.MeshBasicMaterial({ visible: false }));
+      pick.userData.pickProxy = true;
+      pick.userData.noOcclude = true;
+      g.add(pick);
       break;
     }
     case 'bordillo': {

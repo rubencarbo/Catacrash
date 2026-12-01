@@ -579,7 +579,10 @@ input[type='range'] {
   max-width: min(640px, 90%);
 }
 .toast {
-  background: #1d2024f0;
+  background: #0e1013;
+  color: #fff;
+  font-size: 13.5px;
+  line-height: 1.45;
   border: 1px solid var(--line-2);
   border-left: 3px solid var(--accent);
   padding: 8px 12px;
@@ -1433,9 +1436,11 @@ textarea {
   flex: 1;
 }
 .label.ghost-tag {
-  opacity: 0.85;
   font-size: 11px;
   border-style: dashed;
+  background: #101215f2;
+  color: #fff;
+  font-weight: 700;
 }
 
 /* panel de navegación */
@@ -1558,9 +1563,9 @@ textarea {
   position: absolute;
   display: none;
   pointer-events: none;
-  background: #15171af0;
+  background: #0e1013;
   border: 1px solid var(--accent);
-  color: var(--text);
+  color: #fff;
   font-size: 12px;
   padding: 4px 8px;
   border-radius: 6px;
@@ -2517,7 +2522,6 @@ body.mobile #status,
 body.mobile .timeline,
 body.mobile .steps,
 body.mobile .nav-widget,
-body.mobile .quick-bar,
 body.mobile .rot-handle,
 body.mobile .guide-banner {
   display: none !important;
@@ -3232,4 +3236,98 @@ body.mobile .pb-head .btn {
   body.mobile .anim-bar {
     padding: 4px;
   }
+}
+
+/* textos sobre la escena: siempre fondo oscuro y letra blanca */
+.labels-layer .label,
+.guide-banner,
+.plano-bar,
+.anim-bar {
+  color: #fff;
+}
+.guide-banner {
+  background: #0e1013f7;
+}
+
+/* etiquetas y símbolos que se agarran para mover su elemento */
+.labels-layer [data-entity],
+.labels-layer [data-pc] {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.labels-layer [data-entity]:active,
+.labels-layer [data-pc]:active {
+  cursor: grabbing;
+}
+
+body.mobile .quick-bar .qb-lab,
+body.mobile .quick-bar .qb-sep {
+  display: none;
+}
+body.mobile .quick-bar .qb-btn {
+  min-width: 38px;
+  min-height: 38px;
+}
+
+/* fotos del lugar en la lectura del croquis */
+.sk-photos {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0;
+}
+.sk-photos-head {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.sk-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sk-thumb {
+  position: relative;
+  width: 84px;
+  height: 64px;
+}
+.sk-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.sk-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  background: #0e1013;
+  color: #fff;
+  font-size: 11px;
+}
+.sk-add {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 64px;
+  border: 1px dashed var(--line-2);
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--text);
+}
+.report-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.report-photos img {
+  width: 100%;
+  border-radius: 6px;
 }
