@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Editor } from '../editor';
 import type { MarkRole, VehicleEntity } from '../model/types';
-import { applyAllMarks, getMark, ROLES, setMark } from '../physics/marks';
+import { roleOfKey, applyAllMarks, getMark, ROLES, setMark } from '../physics/marks';
 import { openFitDialog } from './fitDialog';
 import { alignToRoad, giveMotion, rotateBy } from './actions';
 import { clear, h } from './dom';
@@ -56,7 +56,7 @@ export function buildQuickBar(ed: Editor, host: HTMLElement) {
     // posición del croquis seleccionada
     if (e.kind === 'vehicle' && sel?.mark) {
       const v = e as VehicleEntity;
-      const role = (sel.mark.startsWith('mid') ? 'mid' : sel.mark) as MarkRole;
+      const role = roleOfKey(sel.mark);
       el.append(
         h('span', { class: `qb-name mark-${role}` }, `${v.label}${ROLES[role].n === '·' ? '·' : ROLES[role].n} · ${ROLES[role].name}`),
         b(IC.left, 'Girar 15° a la izquierda', () => rotateBy(ed, e.id, -15)),
@@ -65,7 +65,7 @@ export function buildQuickBar(ed: Editor, host: HTMLElement) {
         b(IC.align, 'Alinear con la carretera', () => alignToRoad(ed, e.id)),
         sep(),
         h('span', { class: 'qb-lab' }, 'Es la posición'),
-        ...(['ini', 'col', 'fin', 'mid'] as MarkRole[]).map((r) =>
+        ...(['ini', 'mid', 'col', 'post', 'fin'] as MarkRole[]).map((r) =>
           h('button', { class: `qb-chip mark-${r}` + (r === role ? ' on' : ''), title: `${ROLES[r].long}: ${ROLES[r].help}`, onclick: () => r !== role && changeRole(ed, v, sel.mark!, r) }, ROLES[r].n === '·' ? '·' : ROLES[r].n),
         ),
         sep(),
@@ -165,10 +165,11 @@ function changeRole(ed: Editor, v: VehicleEntity, key: string, role: MarkRole) {
   const pose = getMark(v, key);
   if (!pose) return;
   ed.store.begin();
-  const target = role === 'mid' ? null : getMark(v, role);
+  const multi = (r: MarkRole) => r === 'mid' || r === 'post';
+  const target = multi(role) ? null : getMark(v, role);
   setMark(v, key, null);
-  if (target && !key.startsWith('mid')) setMark(v, key, target);
-  else if (target) setMark(v, 'mid', target);
+  if (target && !multi(roleOfKey(key))) setMark(v, key, target);
+  else if (target) setMark(v, roleOfKey(key), target);
   setMark(v, role, pose);
   applyAllMarks(ed.world, ed.store.project);
   ed.store.end();

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { newId, type Store } from './model/store';
-import type { Entity, OverlayEntity, PropEntity, VehicleEntity } from './model/types';
+import type { Entity, LinearType, MarkRole, OverlayEntity, PropEntity, VehicleEntity } from './model/types';
 import type { Viewport } from './scene/viewport';
 import type { World } from './scene/world';
 import { Handles, type HandleKind } from './tools/handles';
@@ -174,6 +174,7 @@ export class Editor {
     // la barra de tiempo, la brújula y demás controles superpuestos no son clics en la escena
     if (tgt !== this.vp.renderer.domElement && !tgt.closest('.labels-layer')) return;
     this.downAt = { x: e.clientX, y: e.clientY, button: e.button };
+    this.pressConsumed = false;
     this.pointers.add(e.pointerId);
     this.cancelHold();
     if (e.button !== 0) return;
@@ -193,6 +194,8 @@ export class Editor {
         return;
       }
     }
+    // puntos de colisión (PC): se arrastran
+    if (this.tool.id === 'select' && this.startPcDrag(ev)) return;
     // dial: flecha de giro del objeto seleccionado
     if (this.tool.id === 'select' || this.tool.id === 'vehicle') {
       if (this.dial.target && this.dial.pick(ev.ray)) {
@@ -234,7 +237,7 @@ export class Editor {
   // ---------- mantener pulsado para mover ----------
   /** Se está moviendo algo con el puntero (para no abrir fichas a mitad del gesto). */
   get dragging() {
-    return !!(this.dialDrag || this.entMove || this.handleDrag);
+    return !!(this.dialDrag || this.entMove || this.handleDrag || this.pcDrag);
   }
   private pointers = new Set<number>();
   private hold: { timer: number; x: number; y: number } | null = null;
@@ -259,9 +262,14 @@ export class Editor {
 
   /** Pasado el tiempo de pulsación: lo que haya bajo el puntero pasa a moverse con él. */
   private beginHoldMove(pe: PointerEvent) {
-    if (this.dialDrag || this.handleDrag || this.entMove) return;
+    if (this.dialDrag || this.handleDrag || this.entMove || this.pcDrag) return;
     const ev = this.event(pe);
     let label = '';
+    if (this.startPcDrag(ev)) {
+      navigator.vibrate?.(25);
+      this.showTip('Moviendo el punto de colisión: arrastra y suelta');
+      return;
+    }
     const hit = ev.ray.intersectObjects(this.world.markObjects(), true).find((h) => (h.object as THREE.Mesh).isMesh);
     if (hit) {
       let o: THREE.Object3D | null = hit.object;
@@ -295,6 +303,39 @@ export class Editor {
     this.showTip(`Moviendo ${label}: arrastra y suelta`);
   }
 
+  // ---------- puntos de colisión ----------
+  private pcDrag: { id: string; obj: THREE.Object3D; moved: boolean } | null = null;
+  private startPcDrag(ev: ToolEvent): boolean {
+    const g = ev.ground;
+    if (!g) return false;
+    const hit = this.world.collisionObjects().find((o) => Math.hypot(o.position.x - g.x, o.position.z - g.z) < 1.1);
+    if (!hit) return false;
+    this.pcDrag = { id: hit.userData.collision as string, obj: hit, moved: false };
+    this.pressConsumed = true;
+    this.capture();
+    this.vp.renderer.domElement.style.cursor = 'grabbing';
+    return true;
+  }
+  private endPcDrag() {
+    const d = this.pcDrag!;
+    this.pcDrag = null;
+    this.showTip(null);
+    this.vp.renderer.domElement.style.cursor = '';
+    if (!d.moved) return;
+    const { x, z } = d.obj.position;
+    this.store.edit(() => {
+      const p = this.store.project;
+      if (d.id === 'main') {
+        p.impact = { x, z };
+        p.impactLocked = true;
+      } else {
+        const c = p.collisions?.find((q) => q.id === d.id);
+        if (c) Object.assign(c, { x, z });
+      }
+    }, { type: 'env' });
+    toast('Punto de colisión movido.', 'info', 2000);
+  }
+
   private dragEntity(ev: ToolEvent) {
     const m = this.entMove!;
     const g = ev.ground ?? this.planeHit(ev.ray, m.base.y);
@@ -323,7 +364,11 @@ export class Editor {
     toast(`Movido ${(Math.round(Math.hypot(dx, dz) * 10) / 10).toString().replace('.', ',')} m: ${e.name || 'elemento'}. Ctrl+Z para deshacer.`);
   }
 
+  /** La pulsación actual empezó un arrastre (al soltar no es un clic sobre lo que haya debajo). */
+  private pressConsumed = false;
+
   private startDial(id: string, mode: 'rot' | 'move', ev: ToolEvent, pe: PointerEvent, mark?: string) {
+    this.pressConsumed = true;
     const obj = mark ? this.world.markObject(id, mark) : this.world.objects.get(id);
     const ent = this.store.get(id);
     const pose = mark && ent?.kind === 'vehicle' ? getMark(ent, mark) : this.currentPose(id);
@@ -443,7 +488,14 @@ export class Editor {
     this.cursor = ev.ground;
     for (const l of this.cursorListeners) l(ev.ground);
     if (this.hold && Math.hypot(e.clientX - this.hold.x, e.clientY - this.hold.y) > 8) this.cancelHold();
-    if (this.entMove) this.dragEntity(ev);
+    if (this.pcDrag) {
+      const g = ev.ground;
+      if (g) {
+        this.pcDrag.obj.position.x = g.x;
+        this.pcDrag.obj.position.z = g.z;
+        this.pcDrag.moved = true;
+      }
+    } else if (this.entMove) this.dragEntity(ev);
     else if (this.dialDrag) this.dragDial(ev);
     else if (this.handleDrag) this.dragHandle(ev);
     else {
@@ -458,6 +510,15 @@ export class Editor {
     this.pointers.delete(e.pointerId);
     this.cancelHold();
     const ev = this.event(e);
+    if (this.pcDrag) {
+      const moved = this.pcDrag.moved;
+      this.endPcDrag();
+      if (this.captured) {
+        this.captured = false;
+        this.vp.controls.enabled = true;
+      }
+      if (moved) return;
+    }
     if (this.entMove) {
       this.endEntityMove();
       if (this.captured) {
@@ -476,7 +537,7 @@ export class Editor {
       this.captured = false;
       this.vp.controls.enabled = true;
     }
-    if (!d || wasDrag) return;
+    if (!d || wasDrag || this.pressConsumed) return;
     const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
     if (moved < 5 && !this.gizmo.dragging) {
       if (d.button === 0 && this.pickOnce && ev.ground) {
@@ -733,7 +794,7 @@ export class Editor {
   /** Prepara una foto de referencia para colocarla con el próximo clic (herramienta Fotos). */
   preparePhoto: ((blob: Blob, name: string) => Promise<void>) | null = null;
   /** Empieza a colocar una posición del croquis (① ② ③ o intermedia) de un vehículo. */
-  placeMark: ((id: string, role: 'ini' | 'col' | 'fin' | 'mid') => void) | null = null;
+  placeMark: ((id: string, role: MarkRole) => void) | null = null;
   /** Empieza la calibración de escala de un calco (dos clics y la distancia real). */
   calibrateOverlay: ((id: string) => void) | null = null;
   /** Captura el próximo clic sobre el suelo (p. ej. fijar el punto de colisión). */
@@ -745,6 +806,8 @@ export class Editor {
    * quieto sobre él hasta que vibre y después arrastrar. Sin tiradores ni flechas de giro.
    */
   touchMode = false;
+  /** Empieza a dibujar un elemento lineal del tipo indicado (lo asigna la herramienta). */
+  drawLinear: ((t: LinearType) => void) | null = null;
   /** Al soltar una posición del croquis movida (A1, A2…): la fija y resume los cambios. */
   onMarkDrop: ((e: VehicleEntity, key: string, pose: Pose) => void) | null = null;
   /** Al soltar un vehículo movido: pregunta qué posición es (lo asigna la interfaz). */

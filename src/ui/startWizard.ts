@@ -65,6 +65,7 @@ export function openStartWizard(ed: Editor, opts: Opts = {}) {
   /** Crea el escenario, cierra y encuadra. */
   const start = (tplId: TemplateId, then?: () => void | Promise<void>) => {
     const p = templateProject(tplId, kind, caseName.trim() || 'Escenario sin título');
+    p.stage = 'plano';
     ed.store.load(p, new Map());
     ed.player?.setTime(ed.player.range().start);
     close();

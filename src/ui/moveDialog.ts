@@ -1,6 +1,7 @@
 import type { Editor } from '../editor';
 import type { Pose, VehicleEntity } from '../model/types';
 import { h, toast } from './dom';
+import { roleOfKey } from '../physics/marks';
 
 /**
  * Al soltar un vehículo en otro sitio: ¿qué es esa nueva posición? (① inicial, ② en el choque,
@@ -8,8 +9,9 @@ import { h, toast } from './dom';
  * ha cambiado en la secuencia (velocidades, inicio, punto de colisión, coherencia).
  */
 
-const NAMES: Record<string, string> = { ini: '① Inicial', col: '② En el choque', fin: '③ Final', mid: 'Intermedia' };
+const NAMES: Record<string, string> = { ini: '① Inicial', col: '② En el choque', fin: '③ Final', mid: 'Antes del choque', post: 'Después del choque' };
 const HELP: Record<string, string> = {
+  post: 'Por dónde pasó después del primer choque (p. ej. donde golpeó otra cosa)',
   ini: 'Dónde estaba al empezar (cuando surgió el peligro)',
   col: 'Dónde estaba en el instante del choque',
   fin: 'Dónde quedó detenido',
@@ -107,20 +109,20 @@ export function askVehicleDrop(ed: Editor, e: VehicleEntity, pose: Pose, suggest
     finish();
     if (d && fixedSpeed && recalc) d.speedAuto = true;
     ed.commitMark(e, key, pose, { keepImpact: key === 'col' && !movePC });
-    if (key !== 'mid') ed.selectMark(e.id, key);
-    void summarize(ed, before, `${e.label}: posición ${NAMES[key].toLowerCase()} ${(m as Record<string, unknown>)[key] && key !== 'mid' ? 'cambiada' : 'añadida'}`);
+    if (key !== 'mid' && key !== 'post') ed.selectMark(e.id, key);
+    void summarize(ed, before, `${e.label}: posición ${NAMES[key].toLowerCase()} ${(m as Record<string, unknown>)[key] && key !== 'mid' && key !== 'post' ? 'cambiada' : 'añadida'}`);
   };
   const roleBtn = (key: string) =>
     h(
       'button',
       { class: 'move-opt' + (key === suggested ? ' suggested' : ''), onclick: () => choose(key) },
       h('b', {}, NAMES[key] + (key === suggested ? ' · sugerida' : '')),
-      h('small', {}, HELP[key] + ((m as Record<string, unknown>)[key] && key !== 'mid' ? ' — sustituye a la actual' : '')),
+      h('small', {}, HELP[key] + ((m as Record<string, unknown>)[key] && key !== 'mid' && key !== 'post' ? ' — sustituye a la actual' : '')),
     );
   const kids = [
     h('h2', {}, `Has movido ${e.label}`),
     h('p', { class: 'muted' }, '¿Qué es esta nueva posición? La app recalculará el recorrido, las velocidades y el choque con ella.'),
-    h('div', { class: 'move-grid' }, ...['ini', 'col', 'fin', 'mid'].map(roleBtn)),
+    h('div', { class: 'move-grid' }, ...['ini', 'mid', 'col', 'post', 'fin'].map(roleBtn)),
     d
       ? h(
           'button',
@@ -147,7 +149,7 @@ export function askVehicleDrop(ed: Editor, e: VehicleEntity, pose: Pose, suggest
 /** Se ha arrastrado una posición concreta (A1, A2…): se fija y se resume qué cambia. */
 export function markDropped(ed: Editor, e: VehicleEntity, key: string, pose: Pose) {
   const before = snapshot(ed);
-  const base = key.startsWith('mid') ? 'mid' : key;
+  const base = roleOfKey(key);
   const go = (keepImpact: boolean) => {
     ed.commitMark(e, key, pose, { keepImpact });
     void summarize(ed, before, `${e.label}: posición ${NAMES[base].toLowerCase()} movida`);

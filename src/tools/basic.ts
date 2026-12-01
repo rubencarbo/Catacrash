@@ -74,6 +74,13 @@ export function drawTool(ed: Editor, kind: DrawKind): Tool {
 
   const opts = { preset: 'convencional', linear: 'muro' as LinearType, material: 'asfalto' as AreaMaterial, raise: 0 };
   const counters: Record<string, number> = {};
+  // atajo para la paleta del plano: dibujar directamente un tipo de elemento lineal (huella, muro…)
+  if (kind === 'linear')
+    ed.drawLinear = (t: LinearType) => {
+      opts.linear = t;
+      ed.setTool('linear');
+      ed.refreshOptions?.();
+    };
 
   const finish = () => {
     preview.visible = false;

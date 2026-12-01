@@ -7,7 +7,7 @@ import { addOverlay, readImage } from '../tools/overlayTool';
 import * as THREE from 'three';
 import { clear, h, toast } from './dom';
 
-const ROLE_TXT: Record<string, string> = { ini: '① inicial', col: '② choque', fin: '③ final', mid: 'intermedia' };
+const ROLE_TXT: Record<string, string> = { ini: 'inicial', col: 'choque', fin: 'final', mid: 'antes del choque', post: 'después del choque' };
 
 interface Opts {
   name?: string;
@@ -125,6 +125,8 @@ export function openSketchReader(ed: Editor, image: Blob, opts: Opts = {}) {
     const veh = r.vehicles.map((v) => li(`${v.label} (${v.type}${v.description ? `, ${v.description}` : ''}): ${v.positions.map((p) => `${p.tag || '?'} → ${ROLE_TXT[p.role]}`).join(' · ')}`));
     const other: string[] = [];
     if (r.impact) other.push('Punto de colisión (PC)');
+    for (const c of r.impacts_extra ?? []) other.push(`Otro punto de colisión${c.note ? `: ${c.note}` : ''}`);
+    for (const k of r.skid_marks ?? []) other.push(`Huella de frenada${k.vehicle ? ` de ${k.vehicle}` : ''}`);
     for (const s of r.signs ?? []) other.push(`Señal ${s.type.toUpperCase()}${s.value ? ` ${s.value}` : ''}`);
     for (const m of r.markings ?? []) other.push(m.type.replace(/_/g, ' '));
     for (const o of r.objects ?? []) other.push(o.label || o.type);
@@ -178,7 +180,7 @@ export async function buildSketchScene(ed: Editor, r: SketchResult, w: number, h
     if (e.kind === 'vehicle')
       for (const m of [e.marks?.ini, e.marks?.col, e.marks?.fin, ...(e.marks?.mid ?? [])]) if (m) box.expandByPoint(new THREE.Vector3(m.x, 0, m.z));
   if (box.isEmpty()) ed.frameAll();
-  else ed.vp.frameBox(box.expandByScalar(12));
+  else ed.vp.frameBox(box.expandByScalar(6));
   const veh = info.vehicles.map((v) => `${v.label} (${v.positions.join(', ')})`).join(' · ');
   toast(`Escenario creado desde el croquis: ${info.roads} vía(s), ${info.vehicles.length} vehículo(s) ${veh ? `— ${veh}` : ''}. Escala: ${info.scale.toFixed(3)} m/px según ${info.scaleFrom}. ${document.body.classList.contains('mobile') ? 'Toca cada vehículo para ver sus velocidades y la coherencia con el croquis.' : 'Si alguna posición está mal leída, arrástrala y la app recalcula.'}`, 'info', 14000);
   if (info.warnings.length) setTimeout(() => toast(info.warnings.slice(0, 3).join(' · '), 'info', 12000), 600);

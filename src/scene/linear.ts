@@ -113,6 +113,21 @@ export function buildLinear(e: LinearEntity, terrain: Terrain): THREE.Group {
       g.add(new THREE.Mesh(caps.build(), mat));
       break;
     }
+    case 'huella': {
+      // marcas de neumático observadas: franjas oscuras pegadas al firme
+      const n = Math.max(1, Math.round(num(P.ruedas, 2)));
+      const sep = num(P.separacion, 1.5);
+      const w = num(P.ancho, 0.22) / 2;
+      const mat = new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      for (let i = 0; i < n; i++) {
+        const o = (i - (n - 1) / 2) * sep;
+        const m = new THREE.Mesh(extrude(S, [[o + w, 0.02], [o - w, 0.02], [o - w, 0.035], [o + w, 0.035]], ground), mat);
+        m.renderOrder = 3;
+        m.userData.noOcclude = true;
+        g.add(m);
+      }
+      break;
+    }
     case 'bordillo': {
       const h = num(P.altura, 0.15);
       const w = num(P.ancho, 0.15) / 2;

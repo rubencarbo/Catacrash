@@ -161,6 +161,10 @@ export const LINEAR_DEFS: Record<LinearType, LinearDef> = {
     label: 'Bordillo suelto',
     defaults: { altura: 0.15, ancho: 0.15, curva: true },
   },
+  huella: {
+    label: 'Huella de frenada / derrape (observada)',
+    defaults: { ruedas: 2, separacion: 1.5, ancho: 0.22, curva: true },
+  },
 };
 
 // ---------- Remuestreo del terreno ----------
@@ -257,4 +261,5 @@ export const LINEAR_FIELDS: Record<LinearType, FieldDef[]> = {
     fNum('separacion', 'Separación cables', 'm', 0.1, 2),
   ],
   bordillo: [fNum('altura', 'Altura', 'm', 0.05, 0.5, 0.01), fNum('ancho', 'Ancho', 'm', 0.05, 0.6, 0.01), fBool('curva', 'Trazado curvo')],
+  huella: [fNum('ruedas', 'Huellas paralelas', '', 1, 4, 1), fNum('separacion', 'Separación entre huellas', 'm', 0.5, 2.5, 0.05), fNum('ancho', 'Ancho de cada huella', 'm', 0.1, 0.4, 0.01), fBool('curva', 'Trazado curvo')],
 };

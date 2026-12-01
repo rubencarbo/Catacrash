@@ -262,6 +262,51 @@ export class Viewport {
     return target.clone().add(new THREE.Vector3().setFromSpherical(sp));
   }
 
+  /** Modo plano 2D: vista cenital fija (sin giro ni inclinación), casi sin perspectiva. */
+  plano = false;
+  private saved3d: { fov: number; maxPolar: number } | null = null;
+  setPlano(on: boolean) {
+    if (on === this.plano) return;
+    this.plano = on;
+    const c = this.controls;
+    const sp = this.orbit();
+    if (on) {
+      this.saved3d = { fov: this.camera.fov, maxPolar: c.maxPolarAngle };
+      // con un ángulo de visión estrecho desde lejos, la planta apenas tiene perspectiva
+      const k = Math.tan((this.camera.fov * DEG) / 2) / Math.tan((14 * DEG) / 2);
+      this.camera.fov = 14;
+      this.camera.far = 20000;
+      this.camera.updateProjectionMatrix();
+      c.maxDistance = Math.max(c.maxDistance, 8000);
+      c.enableRotate = false;
+      c.minPolarAngle = 0;
+      c.maxPolarAngle = 0.001;
+      c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+      c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+      sp.phi = 0.0008;
+      sp.theta = 0;
+      sp.radius = Math.max(30, sp.radius) * k;
+      this.flight = null;
+      this.camera.position.copy(this.fromOrbit(sp));
+      c.update();
+    } else {
+      const fov = this.saved3d?.fov ?? 50;
+      const k = Math.tan((this.camera.fov * DEG) / 2) / Math.tan((fov * DEG) / 2);
+      this.camera.fov = fov;
+      this.camera.far = 6000;
+      this.camera.updateProjectionMatrix();
+      c.enableRotate = true;
+      c.minPolarAngle = 0;
+      c.maxPolarAngle = this.saved3d?.maxPolar ?? 89 * DEG;
+      this.setMouseStyle(this.mouseStyle);
+      sp.radius *= k;
+      sp.phi = 55 * DEG;
+      this.flight = null;
+      this.camera.position.copy(this.fromOrbit(sp));
+      c.update();
+    }
+  }
+
   /** Vista cenital (planta) sobre el punto de interés actual, con el norte arriba. */
   topView() {
     const sp = this.orbit();
@@ -272,6 +317,7 @@ export class Viewport {
   }
   /** Vista en perspectiva (inclinada) manteniendo la orientación. */
   view3d() {
+    if (this.plano) return;
     const sp = this.orbit();
     sp.phi = 55 * DEG;
     this.flyTo(this.controls.target, this.fromOrbit(sp));
@@ -281,6 +327,7 @@ export class Viewport {
   }
   /** Gira la vista alrededor del punto de interés. */
   rotateBy(deg: number) {
+    if (this.plano) return;
     const sp = this.orbit();
     sp.theta += deg * DEG;
     this.flyTo(this.controls.target, this.fromOrbit(sp), 350);
@@ -299,7 +346,7 @@ export class Viewport {
 
   focus(p: THREE.Vector3, dist = 30) {
     const sp = this.orbit();
-    sp.radius = dist;
+    sp.radius = this.plano ? dist * (Math.tan((50 * DEG) / 2) / Math.tan((this.camera.fov * DEG) / 2)) : dist;
     if (sp.phi > 75 * DEG) sp.phi = 55 * DEG;
     this.flyTo(p, this.fromOrbit(sp, p));
   }
@@ -309,7 +356,8 @@ export class Viewport {
     if (box.isEmpty()) return;
     const s = new THREE.Sphere();
     box.getBoundingSphere(s);
-    const dist = Math.max(12, s.radius / Math.tan((this.camera.fov * DEG) / 2) * 1.05);
+    // (en el plano, focus convierte la distancia al ángulo de visión estrecho)
+    const dist = Math.max(12, s.radius / Math.tan(((this.plano ? 50 : this.camera.fov) * DEG) / 2) * 1.05);
     this.focus(s.center, dist);
   }
 

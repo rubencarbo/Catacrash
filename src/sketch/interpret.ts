@@ -250,11 +250,12 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
     for (const q of v.positions) {
       tags.push(q.tag || q.role);
       if (q.role === 'mid') (marks.mid ??= []).push(pose(q));
+      else if (q.role === 'post') (marks.post ??= []).push(pose(q));
       else if (q.role === 'col') marks.col ??= pose(q);
       else marks[q.role] = pose(q); // la última «final» (PF) manda
     }
     const spec = genericSpec(tipo);
-    const at = marks.fin ?? marks.col ?? marks.ini ?? marks.mid![0];
+    const at = marks.fin ?? marks.post?.[marks.post.length - 1] ?? marks.col ?? marks.ini ?? marks.mid![0];
     const label = v.label.replace(/\s+/g, '').slice(0, 3).toUpperCase() || String.fromCharCode(65 + i);
     const ve: VehicleEntity = {
       id: newId('v'),
@@ -420,6 +421,21 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
     prop('hito_km', `P.K. ${pk.replace(/^p\.?\s*k\.?\s*/i, '')}`, n.x + rx * (placed[0].half + 1.5) + n.tx * 15, n.z + rz * (placed[0].half + 1.5) + n.tz * 15, Math.atan2(n.tx, -n.tz) / DEG, { pk: pk.replace(/^p\.?\s*k\.?\s*/i, '') });
   }
 
+  // ---- Otros puntos de colisión y huellas de frenada ----
+  const extra = (r.impacts_extra ?? []).map((c) => ({ id: newId('pc'), ...W(c.position), note: c.note ?? undefined }));
+  if (extra.length) p.collisions = extra;
+  for (const [k, sk] of (r.skid_marks ?? []).entries()) {
+    const pts = sk.points.map(W);
+    E.push({
+      id: newId('l'),
+      kind: 'linear',
+      type: 'huella',
+      name: `Huella de frenada${sk.vehicle ? ` de ${sk.vehicle}` : ''} ${k + 1}`,
+      points: pts.map((q) => ({ x: q.x, z: q.z, h: null })),
+      params: { ruedas: Math.max(1, Math.min(4, Math.round(sk.wheels ?? 2))), separacion: 1.5, ancho: 0.22, curva: true },
+    });
+  }
+
   // ---- Calco alineado ----
   const assets = new Map<string, string>();
   // el croquis original se guarda con el caso (sale en el informe); en el suelo solo si se pide
@@ -442,6 +458,8 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
   for (const t of texts) if (['cause', 'legend', 'note', 'direction', 'road_name', 'pk', 'scale'].includes(t.meaning ?? '')) lines.push(`«${t.text}»`);
   p.notes = lines.join('\n');
   p.entities = E;
+  // la escena leída del croquis empieza en el plano 2D, para revisarla antes de animarla
+  p.stage = 'plano';
   if (pc) {
     p.impact = pc;
     p.impactLocked = true;

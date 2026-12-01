@@ -63,6 +63,8 @@ export interface MomentumVehicle {
   wet: boolean;
   /** Vehículo parado en el momento del choque (velocidad de llegada 0). */
   parked?: boolean;
+  /** Posiciones después del choque (antes de la final), en orden. */
+  via?: Pose[];
   /** Velocidad habitual de llegada (km/h) en la que apoyarse si el croquis no basta. */
   prior?: number;
 }
@@ -84,11 +86,22 @@ export function momentumSpeeds(list: MomentumVehicle[]): MomentumResult | null {
   const P = [0, 0];
   const out = new Map<string, number>();
   for (const x of list) {
-    const dx = x.fin.x - x.col.x;
-    const dz = x.fin.z - x.col.z;
-    const d = Math.hypot(dx, dz);
+    // recorrido tras el choque: por las posiciones posteriores (si las hay) hasta la final; la
+    // dirección de salida es la del primer tramo
+    const pts = [x.col, ...(x.via ?? []), x.fin];
+    let d = 0;
+    let rot = 0;
+    for (let i = 1; i < pts.length; i++) {
+      d += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      rot += angDiff(pts[i].h, pts[i - 1].h);
+    }
+    const lx = pts[1].x - x.col.x;
+    const lz = pts[1].z - x.col.z;
+    const l = Math.hypot(lx, lz) || 1;
+    const dx = (lx / l) * d;
+    const dz = (lz / l) * d;
     const mu = MU[x.surface][x.wet ? 1 : 0];
-    const u = postImpactSpeed(d, mu, angDiff(x.fin.h, x.col.h), x.v.drive?.postBrake ?? 0.6);
+    const u = postImpactSpeed(d, mu, rot, x.v.drive?.postBrake ?? 0.6);
     out.set(x.v.id, u * 3.6);
     if (d > 0.05) {
       const m = vehicleMass(x.v);

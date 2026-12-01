@@ -19,6 +19,7 @@ export const ROLES: Record<MarkRole, { n: string; name: string; long: string; he
   col: { n: '2', name: 'Colisión', long: 'Posición en el choque', help: 'Dónde estaba exactamente en el instante del choque.' },
   fin: { n: '3', name: 'Final', long: 'Posición final', help: 'Dónde quedó detenido después del accidente.' },
   mid: { n: '·', name: 'Intermedia', long: 'Posición intermedia', help: 'Un punto por el que pasó entre la inicial y la del choque.' },
+  post: { n: '+', name: 'Tras el choque', long: 'Posición después del choque', help: 'Por dónde pasó después del primer choque: por ejemplo, donde golpeó contra una farola, un muro u otro vehículo.' },
 };
 
 const fwd = (h: number): [number, number] => [Math.sin((h * Math.PI) / 180), -Math.cos((h * Math.PI) / 180)];
@@ -42,18 +43,33 @@ export function frontPoint(e: VehicleEntity, p: Pose) {
 export function markList(e: VehicleEntity): { key: string; role: MarkRole; pose: Pose; label: string }[] {
   const m = e.marks;
   if (!m) return [];
-  const out: { key: string; role: MarkRole; pose: Pose; label: string }[] = [];
-  if (m.ini) out.push({ key: 'ini', role: 'ini', pose: m.ini, label: `${e.label}1` });
-  (m.mid ?? []).forEach((p, i) => out.push({ key: `mid:${i}`, role: 'mid', pose: p, label: `${e.label}·${i + 1}` }));
-  if (m.col) out.push({ key: 'col', role: 'col', pose: m.col, label: `${e.label}2` });
-  if (m.fin) out.push({ key: 'fin', role: 'fin', pose: m.fin, label: `${e.label}3` });
-  return out;
+  // en orden de tiempo, como se numeran en el croquis: A1, A2, A3…
+  const seq: { key: string; role: MarkRole; pose: Pose }[] = [];
+  if (m.ini) seq.push({ key: 'ini', role: 'ini', pose: m.ini });
+  const first = m.ini ?? m.col;
+  const last = m.col ?? m.ini;
+  const mids = (m.mid ?? []).map((p, i) => ({ key: `mid:${i}`, role: 'mid' as MarkRole, pose: p }));
+  if (first && last) {
+    const [dx, dz] = [last.x - first.x, last.z - first.z];
+    mids.sort((a, b) => (a.pose.x - first.x) * dx + (a.pose.z - first.z) * dz - ((b.pose.x - first.x) * dx + (b.pose.z - first.z) * dz));
+  }
+  seq.push(...mids);
+  if (m.col) seq.push({ key: 'col', role: 'col', pose: m.col });
+  (m.post ?? []).forEach((p, i) => seq.push({ key: `post:${i}`, role: 'post', pose: p }));
+  if (m.fin) seq.push({ key: 'fin', role: 'fin', pose: m.fin });
+  return seq.map((x, i) => ({ ...x, label: `${e.label}${i + 1}` }));
+}
+
+/** Papel de una posición a partir de su clave ('mid:2' → 'mid', 'post:0' → 'post', 'col' → 'col'). */
+export function roleOfKey(key: string): MarkRole {
+  return key.startsWith('mid') ? 'mid' : key.startsWith('post') ? 'post' : (key as MarkRole);
 }
 
 export function getMark(e: VehicleEntity, key: string): Pose | null {
   const m = e.marks;
   if (!m) return null;
   if (key.startsWith('mid:')) return m.mid?.[Number(key.slice(4))] ?? null;
+  if (key.startsWith('post:')) return m.post?.[Number(key.slice(5))] ?? null;
   return (m[key as 'ini' | 'col' | 'fin'] as Pose | undefined) ?? null;
 }
 export function setMark(e: VehicleEntity, key: string, p: Pose | null) {
@@ -61,6 +77,12 @@ export function setMark(e: VehicleEntity, key: string, p: Pose | null) {
   const pose = p ? { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, h: Math.round((((p.h % 360) + 360) % 360) * 10) / 10 } : null;
   if (key === 'mid') {
     if (pose) (m.mid ??= []).push(pose);
+  } else if (key === 'post') {
+    if (pose) (m.post ??= []).push(pose);
+  } else if (key.startsWith('post:')) {
+    const i = Number(key.slice(5));
+    if (pose && m.post) m.post[i] = pose;
+    else if (m.post) m.post.splice(i, 1);
   } else if (key.startsWith('mid:')) {
     const i = Number(key.slice(4));
     if (pose && m.mid) m.mid[i] = pose;
@@ -230,12 +252,15 @@ export function applyMarks(world: World, e: VehicleEntity) {
     d.colPose = { ...m.col };
     if (m.fin) d.finPose = { ...m.fin };
     else delete d.finPose;
+    if (m.post?.length) d.postPoses = m.post.map((q) => ({ ...q }));
+    else delete d.postPoses;
     delete d.startS;
   } else {
     d.sync = false;
     delete d.syncPoint;
     delete d.colPose;
     delete d.finPose;
+    delete d.postPoses;
     // la posición inicial está al empezar la secuencia
     d.startS = new Path(path).project(r0.x, r0.z);
   }
@@ -260,7 +285,7 @@ export function applyAllMarks(world: World, p: Project) {
   let postStop = 0;
   const mv: MomentumVehicle[] = vehicles
     .filter((v) => v.drive && v.marks?.col && v.marks?.fin && v.drive.speedAuto !== false)
-    .map((v) => ({ v, col: v.marks!.col!, fin: v.marks!.fin!, inHeading: v.marks!.col!.h, surface: input.surfaceKind(v.marks!.col!.x, v.marks!.col!.z), wet: p.env.wet, prior: priorSpeed(world, p, roads, v) }));
+    .map((v) => ({ v, col: v.marks!.col!, fin: v.marks!.fin!, via: v.marks!.post, inHeading: v.marks!.col!.h, surface: input.surfaceKind(v.marks!.col!.x, v.marks!.col!.z), wet: p.env.wet, prior: priorSpeed(world, p, roads, v) }));
   // también entran los que tienen velocidad fijada a mano (su cantidad de movimiento cuenta)
   const res = mv.length >= 2 ? momentumSpeeds(mv) : null;
   for (const v of vehicles) delete v.drive?.speedFrom;
@@ -341,11 +366,17 @@ export function refineSpeeds(input: SimInput, list: VehicleEntity[]) {
       const sv = res.vehicles.get(v.id);
       const f = sv?.frames[sv.frames.length - 1];
       if (!f) {
-        r.push(0, 0, 0);
+        r.push(0, 0, 0, ...(v.marks!.post ?? []).map(() => 20));
         return;
       }
       const dh = ((targets[i].h - f.h + 540) % 360) - 180;
       r.push(f.x - targets[i].x, f.z - targets[i].z, dh / 15);
+      // y que pase cerca de sus posiciones tras el choque (p. ej. donde golpeó la farola)
+      for (const wp of v.marks!.post ?? []) {
+        let dmin = Infinity;
+        for (const fr of sv!.frames) if (sv!.firstContact !== null && fr.t >= sv!.firstContact) dmin = Math.min(dmin, Math.hypot(fr.x - wp.x, fr.z - wp.z));
+        r.push(isFinite(dmin) ? dmin : 20);
+      }
     });
     return r;
   };

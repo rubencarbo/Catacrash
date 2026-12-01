@@ -29,6 +29,7 @@ import { buildQuickBar } from './ui/quickBar';
 import { installPasteImage, openStartWizard } from './ui/startWizard';
 import { buildSteps } from './ui/steps';
 import { askVehicleDrop, markDropped } from './ui/moveDialog';
+import { installPlano } from './ui/plano';
 import { installAutoLayout, isSmallScreen } from './ui/mobile';
 import { simulate as __sim } from './physics/sim';
 import { analyze as __an } from './analysis/analyze';
@@ -99,6 +100,7 @@ async function boot() {
   buildSteps(ed, vpEl, () => openFileWith(store));
   vp.groundHeight = (x, z) => world.surfaceHeight(x, z);
 
+  installPlano(ed, player);
   installPasteImage(ed);
   document.getElementById('loading')?.remove();
   // primera visita: elegir cómo empezar (detrás queda el ejemplo)

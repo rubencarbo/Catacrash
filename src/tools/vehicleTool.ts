@@ -131,6 +131,7 @@ export function vehicleTool(ed: Editor): Tool {
       ini: `¿Dónde estaba ${who} al empezar (por ejemplo, cuando apareció el peligro)?`,
       fin: `¿Dónde quedó ${who} al final?`,
       mid: `¿Por dónde pasó ${who}? (posición intermedia)`,
+      post: `¿Dónde estaba ${who} después del choque? (por ejemplo, donde golpeó contra otra cosa)`,
     };
     banner.append(
       h('span', { class: `gb-n mark-${role}` }, ROLES[role].n === '·' ? '·' : ROLES[role].n),

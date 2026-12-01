@@ -1225,50 +1225,89 @@ export function simulate(input: SimInput): SimResult {
         q.z += c.dz * w;
       }
   }
-  // posiciones ③ del croquis: la trayectoria tras el choque termina exactamente en ellas
+  // Posiciones del croquis después del choque (las intermedias, p. ej. donde golpeó una farola, y la
+  // ③ final): la trayectoria pasa exactamente por ellas. La diferencia con la física se reparte por
+  // tramos a lo largo del recorrido entre posición y posición.
   const finalFix = new Map<string, { dist: number; dh: number }>();
   if (input.exactFinals)
     for (const b of bodies) {
       const fp = b.e.drive?.finPose;
-      if (!fp || b.firstContact === null || b.frames.length < 2) continue;
+      const posts = b.e.drive?.postPoses ?? [];
+      if ((!fp && !posts.length) || b.firstContact === null || b.frames.length < 2) continue;
       const fr = b.frames;
       const i0 = Math.max(0, fr.findIndex((f) => f.t >= b.firstContact!));
-      const last = fr[fr.length - 1];
-      const dx = fp.x - last.x;
-      const dz = fp.z - last.z;
-      let dh = fp.h - last.h;
-      dh = ((dh + 540) % 360) - 180;
-      finalFix.set(b.id, { dist: Math.hypot(dx, dz), dh: Math.abs(dh) });
-      // pesos: fracción del recorrido (y del giro) hecho desde el choque
-      const sCum = [0];
-      const rCum = [0];
-      for (let i = i0 + 1; i < fr.length; i++) {
-        sCum.push(sCum[sCum.length - 1] + Math.hypot(fr[i].x - fr[i - 1].x, fr[i].z - fr[i - 1].z));
-        rCum.push(rCum[rCum.length - 1] + Math.abs(((fr[i].h - fr[i - 1].h + 540) % 360) - 180));
+      const iLast = fr.length - 1;
+      const wrap = (a: number) => ((a + 540) % 360) - 180;
+      // anclas: (índice de fotograma, corrección) — al choque, corrección nula
+      const anchors: { i: number; dx: number; dz: number; dh: number }[] = [{ i: i0, dx: 0, dz: 0, dh: 0 }];
+      let from = i0 + 1;
+      for (const [j, wp] of posts.entries()) {
+        // el fotograma más cercano a la posición, después de la anterior y dejando sitio a las siguientes
+        const remaining = posts.length - j + (fp ? 1 : 0);
+        let best = from;
+        let bd = Infinity;
+        for (let i = from; i <= iLast - remaining; i++) {
+          const d = Math.hypot(fr[i].x - wp.x, fr[i].z - wp.z);
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        }
+        anchors.push({ i: best, dx: wp.x - fr[best].x, dz: wp.z - fr[best].z, dh: wrap(wp.h - fr[best].h) });
+        from = best + 1;
       }
-      const S = sCum[sCum.length - 1];
-      const R = rCum[rCum.length - 1];
-      const wS = (k: number) => (S > 0.05 ? sCum[k] / S : (k + 1) / sCum.length);
-      const wR = (k: number) => (R > 5 ? rCum[k] / R : wS(k));
+      if (fp) anchors.push({ i: iLast, dx: fp.x - fr[iLast].x, dz: fp.z - fr[iLast].z, dh: wrap(fp.h - fr[iLast].h) });
+      else {
+        // sin ③: después de la última posición se mantiene su corrección
+        const lastA = anchors[anchors.length - 1];
+        anchors.push({ i: iLast, dx: lastA.dx, dz: lastA.dz, dh: lastA.dh });
+      }
+      let worst = 0;
+      let worstH = 0;
+      for (const an of anchors.slice(1)) {
+        worst = Math.max(worst, Math.hypot(an.dx, an.dz));
+        worstH = Math.max(worstH, Math.abs(an.dh));
+      }
+      finalFix.set(b.id, { dist: worst, dh: worstH });
       const smooth = (u: number) => u * u * (3 - 2 * u);
-      for (let k = 0; k < sCum.length; k++) {
-        const f = fr[i0 + k];
-        const w = smooth(wS(k));
-        f.x += dx * w;
-        f.z += dz * w;
-        f.h = (((f.h + dh * smooth(wR(k))) % 360) + 360) % 360;
+      // correcciones por fotograma (calculadas antes de modificar nada)
+      const corr: { dx: number; dz: number; dh: number }[] = new Array(fr.length);
+      for (let a = 0; a < anchors.length - 1; a++) {
+        const A = anchors[a];
+        const B = anchors[a + 1];
+        let S = 0;
+        let R = 0;
+        const sCum = [0];
+        const rCum = [0];
+        for (let i = A.i + 1; i <= B.i; i++) {
+          S += Math.hypot(fr[i].x - fr[i - 1].x, fr[i].z - fr[i - 1].z);
+          R += Math.abs(wrap(fr[i].h - fr[i - 1].h));
+          sCum.push(S);
+          rCum.push(R);
+        }
+        const n = B.i - A.i;
+        for (let k = 0; k <= n; k++) {
+          const u = smooth(S > 0.05 ? sCum[k] / S : n ? k / n : 1);
+          const uh = smooth(R > 5 ? rCum[k] / R : S > 0.05 ? sCum[k] / S : n ? k / n : 1);
+          corr[A.i + k] = { dx: A.dx + (B.dx - A.dx) * u, dz: A.dz + (B.dz - A.dz) * u, dh: A.dh + (B.dh - A.dh) * uh };
+        }
+      }
+      for (let i = i0; i <= iLast; i++) {
+        const c = corr[i];
+        if (!c) continue;
+        fr[i].x += c.dx;
+        fr[i].z += c.dz;
+        fr[i].h = (((fr[i].h + c.dh) % 360) + 360) % 360;
       }
       // huellas posteriores al choque
-      const wAtT = (t: number) => {
-        if (t <= fr[i0].t) return 0;
-        const k = Math.min(sCum.length - 1, Math.round((t - fr[i0].t) / (fr[1].t - fr[0].t)));
-        return smooth(wS(Math.max(0, k)));
-      };
+      const dtF = fr[1].t - fr[0].t;
       for (const m of b.marks)
         for (const q of m.pts) {
-          const w = wAtT(q.t);
-          q.x += dx * w;
-          q.z += dz * w;
+          if (q.t <= fr[i0].t) continue;
+          const c = corr[Math.min(iLast, Math.max(i0, Math.round((q.t - fr[0].t) / dtF)))];
+          if (!c) continue;
+          q.x += c.dx;
+          q.z += c.dz;
         }
     }
   // cerrar contactos abiertos

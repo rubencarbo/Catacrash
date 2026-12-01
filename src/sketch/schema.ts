@@ -5,7 +5,7 @@
  */
 export type XY = [number, number];
 
-export type SketchRole = 'ini' | 'col' | 'fin' | 'mid';
+export type SketchRole = 'ini' | 'col' | 'fin' | 'mid' | 'post';
 
 export interface SketchPosition {
   /** Rótulo tal como aparece (A1, A2, B3, PF…). */
@@ -77,6 +77,10 @@ export interface SketchResult {
   roads: SketchRoad[];
   vehicles: SketchVehicle[];
   impact?: XY | null;
+  /** Otros puntos de colisión (choques secundarios: contra otro vehículo, un muro, una farola…). */
+  impacts_extra?: { position: XY; note?: string | null }[];
+  /** Huellas de frenada o derrape dibujadas. */
+  skid_marks?: { vehicle?: string | null; points: XY[]; wheels?: number | null }[];
   signs?: SketchSign[];
   markings?: SketchMarking[];
   objects?: SketchObject[];
@@ -94,8 +98,9 @@ Convenciones de coordenadas (obligatorias):
 
 Cómo se leen los croquis de atestados:
 - Cada vehículo es un rectángulo (o silueta) con su letra (A, B, C… o 1, 2…). El frontal suele marcarse con una flecha, un triángulo, una cuña o un pico en un extremo; si no, deduce el frontal por el sentido de la marcha (flechas de trayectoria, carril por el que circula, sentido de la vía).
-- Los números tras la letra indican el momento: A1 = posición inicial (cuando surge el peligro), A2 = posición en el instante del choque, A3 = posición final de reposo. Si solo hay dos, la última es la final. «PF» o «P.F.» = posición final (role "fin"). Posiciones intermedias sin número claro → role "mid".
-- «PC», «P.C.», una estrella, una X o un aspa = punto de colisión → "impact". Si no aparece, estima el punto donde se tocan las posiciones de choque.
+- Los números tras la letra indican el orden en el tiempo (A1, A2, A3, A4…). Asigna el papel de cada una: la primera es la inicial (role "ini"); las que hay antes del choque son intermedias (role "mid", movimientos previos); la del instante del primer choque es "col"; las que hay después del primer choque y antes de la final (por ejemplo, donde golpeó luego contra una farola, un muro u otro vehículo) son "post"; la última, donde quedó parado, es "fin". Si solo hay tres: 1 = ini, 2 = col, 3 = fin; si solo dos, la última es la final. «PF» o «P.F.» = posición final (role "fin").
+- «PC», «P.C.», una estrella, una X o un aspa = punto de colisión. El del primer choque va en "impact"; si hay más (un vehículo puede chocar contra varias cosas), van en "impacts_extra" con una nota de qué chocó. Si no aparece ninguno, estima el punto donde se tocan las posiciones de choque.
+- Las huellas de frenada o derrape (líneas paralelas, rayadas o en zigzag detrás de un vehículo) van en "skid_marks" con los puntos de su trazado.
 - Las líneas paralelas largas son los bordes de las calzadas; las discontinuas, separación de carriles. En un cruce, la vía que continúa es la principal ("main": true).
 - Señales: «STOP», octógono, triángulo invertido (ceda el paso), círculos con número (velocidad), semáforos. Indica a qué tráfico va dirigida con el rumbo de la marcha de ese tráfico.
 - Textos: nombre de la vía (p. ej. «C-31», «N-340», «Calle Mayor»), punto kilométrico («p.k. 147,2»), sentidos («sentido Barcelona», «sentit Cubelles»), leyendas, causa («causa directa…»), cotas o medidas («7 m»).
@@ -107,8 +112,10 @@ Devuelve SOLO un objeto JSON (sin texto alrededor) con esta forma:
   "meters_per_px": número o null (solo si hay cotas o escala escritas que lo permitan calcular),
   "scale_evidence": texto o null (qué medida usaste),
   "roads": [{"name": texto o null, "kind": "convencional"|"secundaria"|"urbana"|"camino"|"autovia", "centerline": [[x,y], …] (eje de la calzada, de extremo a extremo del dibujo, con suficientes puntos para seguir curvas; en un cruce en T la vía secundaria termina en el eje de la principal), "width_px": anchura de borde a borde de la calzada, "lanes": número total de carriles, "main": true|false, "direction_note": texto o null}],
-  "vehicles": [{"label": "A", "type": "turismo"|"furgoneta"|"camion"|"autobus"|"moto"|"ciclomotor"|"bicicleta"|"peaton"|"suv", "description": texto breve, "positions": [{"tag": "A1", "role": "ini"|"col"|"fin"|"mid", "center": [x,y] (centro del rectángulo), "heading_deg": rumbo del frontal, "length_px": número, "width_px": número, "confidence": 0–1}]}],
+  "vehicles": [{"label": "A", "type": "turismo"|"furgoneta"|"camion"|"autobus"|"moto"|"ciclomotor"|"bicicleta"|"peaton"|"suv", "description": texto breve, "positions": [{"tag": "A1", "role": "ini"|"mid"|"col"|"post"|"fin", "center": [x,y] (centro del rectángulo), "heading_deg": rumbo del frontal, "length_px": número, "width_px": número, "confidence": 0–1}]}],
   "impact": [x,y] o null,
+  "impacts_extra": [{"position": [x,y], "note": "B contra la farola"}],
+  "skid_marks": [{"vehicle": "A", "points": [[x,y], …], "wheels": 2}],
   "signs": [{"type": "stop"|"ceda"|"semaforo"|"velocidad"|"paso_peatones"|"prohibido"|"otro", "value": texto o null, "position": [x,y], "traffic_heading_deg": rumbo del tráfico al que se dirige}],
   "markings": [{"type": "linea_detencion"|"paso_peatones"|"linea_continua"|"flecha"|"otro", "position": [x,y], "heading_deg": rumbo de la marcha afectada, "length_px": número o null}],
   "objects": [{"type": "arbol"|"farola"|"poste"|"edificio"|"muro"|"valla"|"guardarrail"|"bordillo"|"isleta"|"restos"|"otro", "position": [x,y], "label": texto o null}],
@@ -132,7 +139,7 @@ export function parseJsonLoose(text: string): unknown {
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && isFinite(Number(v)) ? Number(v) : d);
 const xy = (v: unknown): XY | null => (Array.isArray(v) && v.length >= 2 && isFinite(num(v[0], NaN)) && isFinite(num(v[1], NaN)) ? [num(v[0]), num(v[1])] : null);
-const ROLES: SketchRole[] = ['ini', 'col', 'fin', 'mid'];
+const ROLES: SketchRole[] = ['ini', 'col', 'fin', 'mid', 'post'];
 
 /** Valida y normaliza la respuesta (tolera campos ausentes o mal tipados). */
 export function normalizeSketch(raw: unknown): SketchResult {
@@ -173,6 +180,12 @@ export function normalizeSketch(raw: unknown): SketchResult {
     roads,
     vehicles,
     impact: xy(r.impact),
+    impacts_extra: arr(r.impacts_extra)
+      .map((c) => ({ position: xy(c.position)!, note: typeof c.note === 'string' ? c.note : null }))
+      .filter((c) => c.position),
+    skid_marks: arr(r.skid_marks)
+      .map((k) => ({ vehicle: typeof k.vehicle === 'string' ? k.vehicle : null, points: arr(k.points).map(xy).filter((q): q is XY => !!q), wheels: k.wheels == null ? null : num(k.wheels, 2) }))
+      .filter((k) => k.points.length >= 2),
     signs: arr(r.signs)
       .map((s) => ({ type: String(s.type ?? 'otro'), value: s.value == null ? null : String(s.value), position: xy(s.position)!, traffic_heading_deg: s.traffic_heading_deg == null ? null : num(s.traffic_heading_deg) }))
       .filter((s) => s.position),

@@ -266,6 +266,17 @@ export class World {
     const o = buildProp(e.type, e.params, hashString(e.id));
     const wrap = new THREE.Group();
     wrap.add(o);
+    // símbolo para el plano 2D (desde arriba, una señal o una farola apenas se ven)
+    const sym = planoSymbol(e);
+    if (sym) {
+      const div = document.createElement('div');
+      div.className = 'plano-sym';
+      div.innerHTML = sym;
+      div.title = e.name;
+      const lbl = new CSS2DObject(div);
+      lbl.position.set(0, 0.5, 0);
+      wrap.add(lbl);
+    }
     // objetos finos (señales, semáforos, postes, farolas…): un volumen invisible más grueso para
     // poder agarrarlos con el ratón o el dedo
     const box = new THREE.Box3().setFromObject(o);
@@ -513,9 +524,12 @@ export class World {
     const ghosts = new THREE.Group();
     const marks = markList(e);
     if (marks.length) {
-      // posiciones del croquis (A1, A2, A3…): siempre visibles, como en el atestado
+      // posiciones del croquis (A1, A2, A3…): siempre visibles, como en el atestado. En el plano 2D
+      // cada una se dibuja con el propio vehículo (sin daños antes del choque, con daños después)
+      const intactModel = buildVehicle({ ...e, damage: [] });
+      const crashedModel = dmg.length ? damaged : intactModel;
       for (const mk of marks) {
-        const g = this.makeGhost(e, mk.pose, mk.label, mk.role);
+        const g = this.makeGhost(e, mk.pose, mk.label, mk.role, mk.role === 'fin' || mk.role === 'post' ? crashedModel : intactModel);
         g.userData.mark = mk.key;
         g.traverse((c) => (c.userData.mark = mk.key));
         ghosts.add(g);
@@ -549,21 +563,29 @@ export class World {
     return wrap;
   }
 
-  private makeGhost(e: VehicleEntity, pose: { x: number; z: number; h: number }, tag: string, role?: MarkRole) {
+  private makeGhost(e: VehicleEntity, pose: { x: number; z: number; h: number }, tag: string, role?: MarkRole, model?: THREE.Object3D) {
     const sp = e.spec;
     const g = new THREE.Group();
+    if (model) {
+      const solid = model.clone();
+      solid.userData.planoSolid = true;
+      solid.visible = this.plano;
+      g.add(solid);
+    }
     const box = new THREE.BoxGeometry(sp.W, sp.H * 0.9, sp.L);
     box.translate(0, (sp.H * 0.9) / 2, 0);
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineDashedMaterial({ color: e.color, dashSize: 0.25, gapSize: 0.15, depthTest: false, transparent: true, opacity: 0.9 }));
     edges.computeLineDistances();
     edges.renderOrder = 8;
+    edges.userData.ghostEdge = true;
     const fill = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: e.color, transparent: true, opacity: 0.12, depthWrite: false }));
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.5, 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.color, depthTest: false }));
     nose.position.set(0, sp.H * 0.95, -sp.L / 2 + 0.3);
+    fill.userData.ghostFill = true;
     g.add(edges, fill, nose);
     const div = document.createElement('div');
     div.className = 'label ghost-tag' + (role ? ` mark-${role}` : '');
-    div.textContent = role ? `${tag} · ${role === 'ini' ? 'inicial' : role === 'col' ? 'choque' : role === 'fin' ? 'final' : 'paso'}` : `${e.label} ${tag}`;
+    div.textContent = role ? `${tag} · ${role === 'ini' ? 'inicial' : role === 'col' ? 'choque' : role === 'fin' ? 'final' : role === 'post' ? 'tras el choque' : 'paso'}` : `${e.label} ${tag}`;
     div.style.setProperty('--chip', e.color);
     const lbl = new CSS2DObject(div);
     lbl.position.set(0, sp.H + 0.3, 0);
@@ -599,8 +621,10 @@ export class World {
     const always = !!g.userData.always;
     g.visible = (always || sel) && this.layers.positions;
     g.traverse((c) => {
+      if (c.userData.planoSolid) c.visible = this.plano;
+      if (c.userData.ghostFill) c.visible = !this.plano;
       if (c instanceof CSS2DObject) c.element.style.display = g.visible ? '' : 'none';
-      if (c.userData.routeLine) c.visible = sel;
+      if (c.userData.routeLine) c.visible = sel || this.plano;
       const m = (c as THREE.Mesh).material as THREE.Material & { opacity?: number; userData: { base?: number } };
       if (m && 'opacity' in m && !c.userData.routeLine) {
         m.userData.base ??= m.opacity;
@@ -627,21 +651,44 @@ export class World {
   }
 
   private updateImpactMarker() {
-    if (this.impactMarker) this.root.remove(this.impactMarker);
+    if (this.impactMarker) {
+      this.root.remove(this.impactMarker);
+      this.impactMarker.traverse((c) => {
+        if (c instanceof CSS2DObject) c.element.remove();
+      });
+    }
     this.impactMarker = null;
-    const ip = this.store.project.impact;
-    if (!ip) return;
-    const g = new THREE.Group();
+    const p = this.store.project;
+    const pts = [...(p.impact ? [{ id: 'main', x: p.impact.x, z: p.impact.z, note: '' }] : []), ...(p.collisions ?? []).map((c) => ({ ...c, note: c.note ?? '' }))];
+    if (!pts.length) return;
+    const all = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: 0xef5350, depthTest: false, transparent: true, opacity: 0.9 });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32).rotateX(-Math.PI / 2), mat);
-    const b1 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), mat);
-    const b2 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12).rotateX(-Math.PI / 2).rotateY(-Math.PI / 4), mat);
-    for (const m of [ring, b1, b2]) m.renderOrder = 9;
-    g.add(ring, b1, b2);
-    g.position.set(ip.x, this.surfaceHeight(ip.x, ip.z) + 0.05, ip.z);
-    g.visible = this.layers.positions;
-    this.impactMarker = g;
-    this.root.add(g);
+    pts.forEach((ip, i) => {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32).rotateX(-Math.PI / 2), mat);
+      const b1 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), mat);
+      const b2 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12).rotateX(-Math.PI / 2).rotateY(-Math.PI / 4), mat);
+      for (const m of [ring, b1, b2]) m.renderOrder = 9;
+      g.add(ring, b1, b2);
+      const div = document.createElement('div');
+      div.className = 'label pc-tag';
+      div.textContent = pts.length > 1 ? `PC${i + 1}` : 'PC';
+      if (ip.note) div.title = ip.note;
+      const lbl = new CSS2DObject(div);
+      lbl.position.set(0.9, 0.3, -0.9);
+      g.add(lbl);
+      g.position.set(ip.x, this.surfaceHeight(ip.x, ip.z) + 0.05, ip.z);
+      g.userData.collision = ip.id;
+      all.add(g);
+    });
+    all.visible = this.layers.positions;
+    this.impactMarker = all;
+    this.root.add(all);
+  }
+
+  /** Marcas de punto de colisión (para seleccionarlas y moverlas en el plano). */
+  collisionObjects(): THREE.Object3D[] {
+    return this.impactMarker && this.impactMarker.visible ? this.impactMarker.children : [];
   }
 
   /** Estado del vehículo en el instante actual (simulación o posición estática). */
@@ -762,12 +809,16 @@ export class World {
 
   setTime(t: number) {
     this.time = t;
-    for (const d of this.debris) d.obj.visible = t >= d.t0 + 0.03;
+    for (const d of this.debris) d.obj.visible = !this.plano && t >= d.t0 + 0.03;
     for (const e of this.store.project.entities) {
       if (e.kind !== 'vehicle') continue;
       const obj = this.objects.get(e.id);
       if (obj) this.placeVehicle(obj, e);
-      this.skids.get(e.id)?.update(t);
+      const sk = this.skids.get(e.id);
+      if (sk) {
+        sk.update(t);
+        sk.group.visible = !this.plano;
+      }
     }
     this.onTime?.();
   }
@@ -788,11 +839,25 @@ export class World {
 
   private applyLayersTo(e: Entity, o: THREE.Object3D) {
     o.visible = !e.hidden && (this.layers.markings || !this.isMarking(e));
+    // en el plano 2D, un vehículo con posiciones del croquis se ve en ellas (no en movimiento)
+    if (this.plano && e.kind === 'vehicle' && e.marks && markList(e).length) o.visible = false;
     // líneas pintadas de carreteras y glorietas
     o.traverse((c) => {
       const m = c as THREE.Mesh;
       if (m.isMesh && m.material === MAT.marking) m.visible = this.layers.markings;
     });
+  }
+
+  /** Plano 2D (digitalización): todas las posiciones a la vez, sin movimiento. */
+  plano = false;
+  setPlano(on: boolean) {
+    this.plano = on;
+    for (const e of this.store.project.entities) {
+      const o = this.objects.get(e.id);
+      if (o) this.applyLayersTo(e, o);
+    }
+    this.showGhostFor(this.store.selection?.id ?? null);
+    this.setTime(this.time);
   }
 
   /** Muestra u oculta una capa (y lo recuerda en este navegador). */
@@ -860,5 +925,36 @@ function loadLayers(): Layers {
     return { ...def, ...JSON.parse(localStorage.getItem('catacrash.capas') ?? '{}') };
   } catch {
     return def;
+  }
+}
+
+/** Símbolo (SVG) de un objeto en el plano 2D: señales, semáforos, farolas, postes, hitos. */
+function planoSymbol(e: PropEntity): string | null {
+  const P = { ...(CATALOG[e.type]?.defaults ?? {}), ...e.params };
+  const svg = (body: string) => `<svg viewBox="0 0 24 24" width="22" height="22">${body}</svg>`;
+  switch (e.type) {
+    case 'senal':
+      switch (P.senal) {
+        case 'stop':
+          return svg('<polygon points="7,1 17,1 23,7 23,17 17,23 7,23 1,17 1,7" fill="#d32f2f" stroke="#fff" stroke-width="1.5"/><text x="12" y="15" font-size="6.5" font-weight="700" text-anchor="middle" fill="#fff" font-family="Arial">STOP</text>');
+        case 'ceda':
+          return svg('<polygon points="2,3 22,3 12,21" fill="#fff" stroke="#d32f2f" stroke-width="3" stroke-linejoin="round"/>');
+        case 'velocidad':
+          return svg(`<circle cx="12" cy="12" r="10" fill="#fff" stroke="#d32f2f" stroke-width="3"/><text x="12" y="15.5" font-size="${String(P.valor).length > 2 ? 7.5 : 9}" font-weight="700" text-anchor="middle" fill="#111" font-family="Arial">${String(P.valor ?? '').replace(/[^0-9]/g, '')}</text>`);
+        case 'entrada':
+          return svg('<circle cx="12" cy="12" r="10.5" fill="#d32f2f" stroke="#fff" stroke-width="1.2"/><rect x="5" y="10" width="14" height="4" fill="#fff"/>');
+        default:
+          return svg('<circle cx="12" cy="12" r="9" fill="#fff" stroke="#1565c0" stroke-width="3"/>');
+      }
+    case 'semaforo':
+      return svg('<rect x="7" y="1" width="10" height="22" rx="3" fill="#222" stroke="#fff" stroke-width="1"/><circle cx="12" cy="6" r="2.4" fill="#e53935"/><circle cx="12" cy="12" r="2.4" fill="#fbc02d"/><circle cx="12" cy="18" r="2.4" fill="#43a047"/>');
+    case 'farola':
+      return svg('<circle cx="12" cy="12" r="5" fill="#fdd835" stroke="#333" stroke-width="1.2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4M4 4l3 3M17 17l3 3M20 4l-3 3M4 20l3-3" stroke="#fdd835" stroke-width="1.6"/>');
+    case 'poste':
+      return svg('<circle cx="12" cy="12" r="4.5" fill="#8d6e63" stroke="#fff" stroke-width="1.2"/>');
+    case 'hito_km':
+      return svg(`<rect x="3" y="5" width="18" height="14" rx="2" fill="#fff" stroke="#333"/><text x="12" y="15" font-size="7" font-weight="700" text-anchor="middle" fill="#111" font-family="Arial">PK</text>`);
+    default:
+      return null;
   }
 }

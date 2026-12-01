@@ -147,7 +147,8 @@ export type LinearType =
   | 'barrera_hormigon'
   | 'seto'
   | 'tendido'
-  | 'bordillo';
+  | 'bordillo'
+  | 'huella';
 
 export interface LinearEntity extends EntityBase {
   kind: 'linear';
@@ -310,6 +311,8 @@ export interface Drive {
   speedAuto?: boolean;
   /** Posición ③ (centro y rumbo) en la que queda en reposo según el croquis (dato, no resultado). */
   finPose?: Pose;
+  /** Posiciones del croquis tras el primer choque (por las que pasa antes de ③), en orden. */
+  postPoses?: Pose[];
   /** De dónde sale la velocidad: 'croquis' = calculada por cantidad de movimiento con ② y ③. */
   speedFrom?: 'croquis';
   /** Posición ② (centro y rumbo) que debe tener exactamente en t = 0 (la pone el croquis). */
@@ -362,7 +365,7 @@ export interface Pose {
   h: number;
 }
 
-export type MarkRole = 'ini' | 'col' | 'fin' | 'mid';
+export type MarkRole = 'ini' | 'col' | 'fin' | 'mid' | 'post';
 
 export interface VehicleMarks {
   /** ① Dónde estaba al empezar (cuando empieza la secuencia). */
@@ -373,6 +376,20 @@ export interface VehicleMarks {
   fin?: Pose;
   /** Puntos por los que pasó entre ① y ② (en orden). */
   mid?: Pose[];
+  /**
+   * Posiciones después del primer choque y antes de quedar parado, en orden: por ejemplo, donde
+   * golpeó después contra una farola, un muro u otro vehículo.
+   */
+  post?: Pose[];
+}
+
+/** Punto de colisión marcado en el croquis (puede haber varios: el principal y los secundarios). */
+export interface CollisionPoint {
+  id: ID;
+  x: number;
+  z: number;
+  /** Qué chocó (texto libre: «A contra B», «A contra la farola»…). */
+  note?: string;
 }
 
 /** Posición observada de un vehículo en un instante. */
@@ -444,6 +461,13 @@ export interface Project {
   timeline?: Timeline;
   /** Punto de colisión previsto (para sincronizar a los vehículos en t = 0). */
   impact?: { x: number; z: number } | null;
+  /** Puntos de colisión secundarios (el principal es `impact`). */
+  collisions?: CollisionPoint[];
+  /**
+   * Etapa del trabajo: 'plano' = digitalización en 2D (vista cenital fija, todas las posiciones a la
+   * vez, se edita); 'animacion' = el plano aceptado convertido en 3D con movimiento.
+   */
+  stage?: 'plano' | 'animacion';
   /** El punto de colisión lo fija el croquis (PC): no se recalcula a partir de las posiciones ②. */
   impactLocked?: boolean;
   /** Imagen del croquis original (id de la imagen guardada), si la escena se creó leyéndolo. */
