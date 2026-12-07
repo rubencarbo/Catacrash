@@ -164,7 +164,8 @@ export function buildPalette(c: Ctx) {
       }, 280);
   };
 
-  const item = (icon: string, label: string, act: Placer | (() => void), title = '') =>
+  /** `click`: qué hace pulsarlo (por defecto, pedir un clic en el plano para colocarlo). */
+  const item = (icon: string, label: string, act: Placer | (() => void), title = '', click?: () => void) =>
     typeof act === 'function'
       ? h('button', { class: 'pp-item', title: title || label, onclick: act }, h('span', { class: 'pp-ic', html: icon }), h('span', {}, label))
       : h(
@@ -173,7 +174,7 @@ export function buildPalette(c: Ctx) {
             class: 'pp-item drag',
             title: `${title || label} · arrástralo al plano (o pulsa y haz clic donde va)`,
             onpointerdown: (e: Event) => startDrag(e as PointerEvent, act, icon, label),
-            onclick: () => performance.now() - justDragged > 300 && atClick(act.msg, act.at),
+            onclick: () => performance.now() - justDragged > 300 && (click ? click() : atClick(act.msg, act.at)),
           },
           h('span', { class: 'pp-ic', html: icon }),
           h('span', {}, label),
@@ -202,11 +203,7 @@ export function buildPalette(c: Ctx) {
     c.close();
     ed.addVehicle?.(genericSpec(tipo));
   };
-  const pItem = (icon: string, label: string, tipo: VehicleType, title = '') => {
-    const b = item(icon, label, participant(tipo), title);
-    b.onclick = () => performance.now() - justDragged > 300 && addParticipant(tipo);
-    return b;
-  };
+  const pItem = (icon: string, label: string, tipo: VehicleType, title = '') => item(icon, label, participant(tipo), title, () => addParticipant(tipo));
   const linear = (type: LinearEntity['type'], name: string, pts: (x: number, z: number, hd: number) => CtrlPoint[], params: Params = {}): Placer => ({
     msg: `Haz clic donde empieza: ${name.toLowerCase()}`,
     at: (x, z) => {
