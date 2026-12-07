@@ -14,6 +14,13 @@ geoMid.userData.shared = true;
 const matPoint = new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false, transparent: true });
 const matSel = new THREE.MeshBasicMaterial({ color: 0xff3d3d, depthTest: false, transparent: true });
 const matMid = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.55 });
+// borde oscuro bajo cada tirador para que se distinga sobre el asfalto
+const geoRing = new THREE.SphereGeometry(1.35, 16, 12);
+geoRing.userData.shared = true;
+const matRing = new THREE.MeshBasicMaterial({ color: 0x1b1f24, depthTest: false, transparent: true, opacity: 0.85 });
+/** Radio en píxeles de los tiradores (puntos de control y de inserción). */
+const PX_POINT = 7;
+const PX_MID = 5;
 const matLine = new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false, transparent: true, opacity: 0.9 });
 
 /** Tiradores para editar trazados (puntos de control) y calcos (centro y esquinas). */
@@ -46,6 +53,12 @@ export class Handles {
     m.position.copy(p);
     m.renderOrder = 10;
     m.userData.handle = { kind, index };
+    if (!mid) {
+      const ring = new THREE.Mesh(geoRing, matRing);
+      ring.renderOrder = 9;
+      ring.raycast = () => {};
+      m.add(ring);
+    }
     this.items.push(m);
     this.group.add(m);
   }
@@ -57,7 +70,8 @@ export class Handles {
     this.group.add(this.line);
   }
 
-  show(e: Entity | undefined, selectedPoint?: number) {
+  /** `endsOnly`: de una vía, solo los extremos (para alargarla o acortarla); el resto, al doblarla. */
+  show(e: Entity | undefined, selectedPoint?: number, endsOnly = false) {
     this.clear();
     if (!e || e.hidden) return;
     const t = this.world.terrain;
@@ -67,8 +81,9 @@ export class Handles {
         const y = e.kind === 'road' || e.kind === 'area' ? this.world.surfaceHeight(p.x, p.z) : t.height(p.x, p.z);
         return new THREE.Vector3(p.x, y + 0.4, p.z);
       });
-      pts.forEach((p, i) => this.add('point', i, p, i === selectedPoint));
-      const segs = closed ? pts.length : pts.length - 1;
+      const ends = endsOnly && e.kind === 'road';
+      pts.forEach((p, i) => (!ends || i === 0 || i === pts.length - 1) && this.add('point', i, p, i === selectedPoint));
+      const segs = ends ? 0 : closed ? pts.length : pts.length - 1;
       for (let i = 0; i < segs; i++) {
         const m = pts[i].clone().lerp(pts[(i + 1) % pts.length], 0.5);
         m.y = t.height(m.x, m.z) + 0.4;
@@ -109,11 +124,15 @@ export class Handles {
     }
   }
 
-  /** Escala los tiradores para que mantengan su tamaño en pantalla. */
-  update(camera: THREE.Camera) {
+  /** Escala los tiradores para que mantengan su tamaño en pantalla (en píxeles, con cualquier ángulo de visión). */
+  update(camera: THREE.Camera, heightPx = 800) {
+    const fov = (camera as THREE.PerspectiveCamera).fov ?? 50;
+    // metros por píxel a 1 m de distancia
+    const k = (2 * Math.tan((fov * Math.PI) / 360)) / Math.max(200, heightPx);
     for (const m of this.items) {
       const d = camera.position.distanceTo(m.position);
-      m.scale.setScalar(Math.max(0.12, d * 0.009));
+      const mid = m.userData.handle?.kind === 'mid' || m.userData.handle?.kind === 'routeMid';
+      m.scale.setScalar(Math.max(0.05, d * k * (mid ? PX_MID / 0.6 : PX_POINT)));
     }
   }
 

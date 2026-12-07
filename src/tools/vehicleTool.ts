@@ -181,9 +181,15 @@ export function vehicleTool(ed: Editor): Tool {
     );
     banner.style.display = 'flex';
   };
+  /** La colocación empezó desde la paleta del plano: al terminar se vuelve a seleccionar. */
+  let fromPal = false;
   const stop = () => {
     pending = null;
     markFor = null;
+    if (fromPal) {
+      fromPal = false;
+      setTimeout(() => ed.tool.id === 'vehicle' && ed.setTool('select'), 0);
+    }
     seq = true;
     tag = 'paso';
     role = 'col'; // el siguiente vehículo empieza por su posición en el choque
@@ -242,12 +248,19 @@ export function vehicleTool(ed: Editor): Tool {
     showBanner();
     ed.refreshOptions?.();
   };
-  ed.addVehicle = (spec) => {
+  ed.addVehicle = (spec, at) => {
     ed.setTool('vehicle');
     markFor = null;
     seq = true;
     tag = 'paso';
+    fromPal = true;
     use(spec);
+    // soltado en el plano: su primera posición es ahí (orientado con la vía)
+    if (at) {
+      const rh = roadHeading(at.x, at.z);
+      if (rh !== null) heading = rh;
+      place(at.x, at.z);
+    }
   };
   ed.placeMark = (id, r) => {
     const v = ed.store.get(id) as VehicleEntity | undefined;

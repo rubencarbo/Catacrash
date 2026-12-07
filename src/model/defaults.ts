@@ -196,6 +196,24 @@ export function resampleTerrain(t: TerrainData, size: number, step: number): Ter
   return { size, segs, base };
 }
 
+/**
+ * Agranda el terreno (centrado en el origen) si las vías se salen de él, hasta 1000 m de lado.
+ * Devuelve true si ha cambiado.
+ */
+export function growTerrainFor(p: Project, margin = 40): boolean {
+  let m = 0;
+  for (const e of p.entities) {
+    if (e.hidden) continue;
+    if (e.kind === 'road') for (const q of e.points) m = Math.max(m, Math.abs(q.x), Math.abs(q.z));
+    else if (e.kind === 'roundabout') m = Math.max(m, Math.abs(e.cx) + e.radius, Math.abs(e.cz) + e.radius);
+  }
+  const need = Math.min(1000, Math.ceil(((m + margin) * 2) / 100) * 100);
+  if (need <= p.terrain.size) return false;
+  // con más de 400 m, malla de 2 m (la mitad de memoria y de cálculo)
+  p.terrain = resampleTerrain(p.terrain, need, need > 400 ? 2 : p.terrain.size / p.terrain.segs);
+  return true;
+}
+
 // ---------- Proyecto vacío ----------
 
 export const TERRAIN_SIZE = 300;

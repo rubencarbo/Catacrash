@@ -96,10 +96,12 @@ Ambiente: hora y mes (posición solar), firme mojado y niebla. Deshacer/rehacer,
 
 ### Croquis nuevo desde cero
 
-En el inicio, «Croquis nuevo desde cero» abre un plano vacío y la paleta «+ Añadir», con pestañas:
+En el inicio, «Croquis nuevo desde cero» abre un plano vacío. En el ordenador, la paleta está siempre a la izquierda del plano; en el móvil, en «+ Añadir». Todo se **arrastra al plano** y se suelta donde va (o se pulsa y después se hace clic en el plano; en el móvil, se mantiene el dedo medio segundo sobre el elemento y se arrastra). Pestañas:
 
-- **Vías**: recta, curva, cruce en T, cruce en X, glorieta, incorporación (carril de aceleración) y autovía. Un estilo rápido (convencional, secundaria, urbana, avenida, sentido único, autovía, camino) rellena las opciones, y todas se cambian a mano: sentidos, carriles por sentido, ancho de carril, arcén, acera, mediana, línea central, largo, radio, ángulo del ramal, límite de velocidad y orientación (⟲/⟳ 15° y 90°). «Colocar en el plano ▸» y un clic donde va. Las vías quedan como carreteras normales: se editan después como cualquier otra.
-- **Vehículos** y **Animales** (perro, gato, conejo, zorro, jabalí, ciervo, caballo, vaca): al elegir uno se colocan sus posiciones en orden con clics (clic y arrastrar para orientarlo): A1, A2, A3… Antes de cada clic se indica qué es esa posición: «De paso», «PC · choque» (PC1, PC2…) o «PF · final». Al marcar PF termina ese vehículo. Un animal o vehículo con una sola posición queda quieto.
+- **Vías**: recta, curva, cruce en T, cruce en X, glorieta, incorporación y autovía, con un dibujo de cada una. Debajo, un tipo rápido (convencional, secundaria, urbana, avenida, sentido único, autovía, camino), la vía vista desde arriba (carriles con su sentido, arcenes, aceras y líneas) y botones − / + para carriles, ancho de carril, arcén, acera, mediana, línea central, velocidad, longitud, radio, ángulo y orientación.
+  - **Unir vías**: un cruce, una glorieta o una incorporación soltados encima de una vía se apoyan en ella (se orientan con ella y solo se añade lo que falta); una recta o una curva soltada junto al final de una vía la continúa con su misma sección. El terreno crece solo si las vías se salen de él.
+  - **Modificar una vía**: clic sobre ella (o clic derecho, o «✎ Modificar una vía»; en el móvil, «✎ Modificar vía») y la paleta pasa a editarla: cambiar el tipo (de cruce en T a glorieta, de recta a curva…), los carriles y anchos de esa vía (con «Igual en todas las vías del cruce»), y la forma del conjunto. Las piezas de un cruce o de una glorieta se mueven juntas. Al seleccionar una vía solo se ven dos puntos naranjas en sus extremos, para alargarla o acortarla; «Doblar la vía» muestra todos sus puntos.
+- **Vehículos** y **Animales** (perro, gato, conejo, zorro, jabalí, ciervo, caballo, vaca): se arrastra al plano donde estaba al principio (A1) y después se hace clic en A2, A3… Antes de cada clic se indica qué es esa posición: «De paso», «PC · choque» (PC1, PC2…) o «PF · final». Al marcar PF termina ese vehículo. Un animal o vehículo con una sola posición queda quieto.
 - **Señales**, **Entorno** (árboles, farolas, postes, mobiliario urbano, muros…) y **Restos y huellas**: manchas (aceite, gasóleo, agua, refrigerante, arena, tierra; charco, reguero o salpicado), restos de la colisión (cristales, plásticos, piezas), piezas sueltas (paragolpes, retrovisor, tapacubos, rueda, faro, capó, matrícula), objetos en la vía (caja, neumático, saco, piedra, palé, bidón, rama, cilindro, esfera; con color y tamaño) y huellas de frenada tipo (recta, con desvío, derrape, moto) con su longitud.
 
 Todo se gira con las flechas de su barra (15°, 90°, invertir) y se arrastra. Al seleccionar una posición, su barra muestra «A3 · PC1» y permite cambiarla a «De paso», «PC» o «PF».
@@ -124,5 +126,5 @@ Despliegue gratuito en Firebase Hosting (plan Spark): `npx firebase-tools deploy
 - `src/model` — modelo de datos, historial, vías tipo (`roadKits.ts`) y escenario de ejemplo.
 - `src/scene` — generación 3D: terreno, carreteras, ríos, elementos lineales, objetos, animales, restos y manchas, calcos, cielo y luz.
 - `src/tools` — herramientas de edición.
-- `src/ui` — paneles (lista de escena, inspector, barra superior).
+- `src/ui` — paneles (lista de escena, inspector, barra superior, paleta del plano y editor de vías).
 - `src/io` — archivos y georreferenciación (UTM ETRS89, WMS del IGN).

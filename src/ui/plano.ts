@@ -41,6 +41,7 @@ export function installPlano(ed: Editor, player: Player) {
   const apply = () => {
     const plano = (store.project.stage ?? 'animacion') === 'plano';
     document.body.classList.toggle('plano', plano);
+    syncSide();
     ed.world.setPlano(plano);
     ed.vp.setPlano(plano);
     if (plano) {
@@ -77,20 +78,22 @@ export function installPlano(ed: Editor, player: Player) {
   };
 
   // ---------- añadir elementos ----------
+  const isMobile = () => document.body.classList.contains('mobile');
   const atClick = (msg: string, fn: (x: number, z: number) => void) => {
     ed.setTool('select');
     ed.setHint?.(msg);
     toast(msg, 'info', 3500);
-    // la paleta se recoge para dejar ver el plano (con «+ Añadir» vuelve a la misma pestaña)
-    open = false;
-    renderBar();
+    // en el móvil la paleta se recoge para dejar ver el plano (con «+ Añadir» vuelve a la misma pestaña)
+    if (isMobile()) {
+      open = false;
+      renderBar();
+    }
     ed.pickOnce = (p) => {
       ed.setHint?.('');
       fn(p.x, p.z);
     };
   };
-  const addCollision = () =>
-    atClick('Haz clic en el punto de colisión', (x, z) => {
+  const collisionAt = (x: number, z: number) => {
       store.edit(
         () => {
           const p = store.project;
@@ -102,11 +105,38 @@ export function installPlano(ed: Editor, player: Player) {
         { type: 'env' },
       );
       toast('Punto de colisión añadido. Arrástralo para ajustarlo.', 'info', 3500);
-    });
-  const pal = buildPalette({ ed, atClick, addCollision, close: () => ((open = false), renderBar()) });
+  };
+  const pal = buildPalette({
+    ed,
+    atClick,
+    collisionAt,
+    close: () => isMobile() && ((open = false), renderBar()),
+    // en el móvil, al arrastrar algo la hoja se aparta para soltarlo en el plano
+    dragging: (on) => !on && isMobile() && ((open = false), renderBar()),
+    reopen: () => isMobile() && ((open = true), renderBar()),
+  });
   const palette = pal.el;
+  // en el ordenador, la paleta va en un panel lateral fijo (a la izquierda del plano)
+  const side = h('aside', { class: 'plano-side' });
+  document.getElementById('app')!.append(side);
+  /** La paleta lateral se ve en el plano mientras se edita o se colocan posiciones. */
+  const syncSide = () => {
+    const t = ed.tool;
+    const show = document.body.classList.contains('plano') && !isMobile() && (t.id === 'select' || (t.id === 'vehicle' && !!t.busy?.()));
+    document.body.classList.toggle('pal-side', show);
+    if (!isMobile() && palette.parentElement !== side) side.append(palette);
+  };
+  ed.onToolChange(() => setTimeout(syncSide, 0));
+  window.addEventListener('resize', () => (syncSide(), renderBar()));
+  ed.editRoad = () => openPalette('vias');
 
   let open = false;
+  const selRoad = () => {
+    const sel = store.selection;
+    const e = sel && !sel.mark ? store.get(sel.id) : undefined;
+    return !!e && (e.kind === 'road' || e.kind === 'roundabout');
+  };
+  store.onSelect(() => isMobile() && document.body.classList.contains('plano') && renderBar());
   const renderBar = () => {
     clear(bar);
     const p = store.project;
@@ -130,15 +160,21 @@ export function installPlano(ed: Editor, player: Player) {
         'div',
         { class: 'pb-head' },
         h('div', { class: 'pb-step' }, h('b', {}, 'Paso 1 · Plano 2D'), h('span', { class: 'muted' }, ` ${vehicles.length} vehículo(s) · ${nPos} posiciones · ${nPc} punto(s) de colisión`)),
-        h('button', { class: 'btn' + (open ? ' on' : ''), onclick: () => ((open = !open), renderBar()) }, open ? 'Cerrar' : '+ Añadir'),
+        isMobile() && !open && selRoad() ? h('button', { class: 'btn', onclick: () => openPalette('vias') }, '✎ Modificar vía') : null,
+        isMobile() ? h('button', { class: 'btn' + (open ? ' on' : ''), onclick: () => ((open = !open), renderBar()) }, open ? 'Cerrar' : '+ Añadir') : null,
         h('button', { class: 'btn primary', onclick: () => openAccept() }, h('span', { html: IC.ok }), 'Aceptar plano → 3D'),
       ),
     );
-    if (open) bar.append(h('div', { class: 'pb-body' }, palette, pcList));
+    if (isMobile()) {
+      if (open) bar.append(h('div', { class: 'pb-body' }, palette, pcList));
+    } else {
+      if (palette.parentElement !== side) side.append(palette);
+      if (pcList.childNodes.length) bar.append(h('div', { class: 'pb-pcs' }, pcList));
+    }
   };
   store.on((c) => {
     if (c.type === 'all') apply();
-    else if (document.body.classList.contains('plano')) renderBar();
+    else if (document.body.classList.contains('plano')) (renderBar(), syncSide());
   });
 
   // ---------- aceptar el plano ----------
@@ -223,6 +259,7 @@ export function installPlano(ed: Editor, player: Player) {
     open = true;
     pal.setTab(t);
     renderBar();
+    syncSide();
   };
   ed.openPalette = openPalette;
   apply();

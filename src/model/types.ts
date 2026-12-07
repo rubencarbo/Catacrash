@@ -63,6 +63,52 @@ interface EntityBase {
   hidden?: boolean;
 }
 
+/** Vías tipo del croquis desde cero (recta, curva, cruces, glorieta, incorporación, autovía). */
+export type KitId = 'recta' | 'curva' | 'cruceT' | 'cruceX' | 'glorieta' | 'incorporacion' | 'autovia';
+
+export interface KitOpts {
+  /** 2 = doble sentido; 1 = sentido único. */
+  sentidos: 1 | 2;
+  /** Carriles por sentido. */
+  carriles: number;
+  anchoCarril: number;
+  arcen: number;
+  acera: number;
+  /** Ancho de la mediana (autovía / doble calzada). */
+  mediana: number;
+  linea: LineType;
+  largo: number;
+  /** Radio de la curva o de la glorieta. */
+  radio: number;
+  /** Ángulo de la curva (giro total) o de la vía que cruza. */
+  angulo: number;
+  /** Orientación de la vía principal (grados desde el norte). */
+  rumbo: number;
+  limite: number;
+}
+
+/**
+ * Pertenencia a una vía tipo: todas las piezas (vías, glorieta) de un mismo cruce comparten
+ * `group`, y se pueden rehacer juntas al cambiar el tipo, la forma o la orientación.
+ */
+export interface KitRef {
+  group: string;
+  type: KitId;
+  /** Opciones de forma del conjunto (iguales en todas las piezas). */
+  opts: KitOpts;
+  /** Centro del conjunto. */
+  x: number;
+  z: number;
+  /** Orden de la pieza dentro del conjunto. */
+  idx: number;
+  /** Sección de esta vía (carriles, arcén, acera…), que se cambia vía a vía. */
+  prof?: KitOpts;
+  /** Doble calzada con mediana. */
+  dual?: boolean;
+  /** Se colocó sobre esta vía existente (cruce o glorieta añadidos a una vía que ya estaba). */
+  onto?: ID;
+}
+
 export interface RoadEntity extends EntityBase {
   kind: 'road';
   points: CtrlPoint[];
@@ -71,6 +117,8 @@ export interface RoadEntity extends EntityBase {
   priority?: number;
   /** Velocidad máxima genérica de la vía (km/h); las señales R-301 la sustituyen donde las haya. */
   limit?: number | null;
+  /** Pieza de una vía tipo. */
+  kit?: KitRef;
 }
 
 export type AreaMaterial = 'asfalto' | 'hormigon' | 'adoquin' | 'acera' | 'tierra' | 'grava' | 'hierba' | 'cebreado';
@@ -105,6 +153,8 @@ export interface RoundaboutEntity extends EntityBase {
   outer: 'ninguno' | 'arcen' | 'acera';
   outerWidth: number;
   talud: number;
+  /** Pieza de una vía tipo. */
+  kit?: KitRef;
 }
 
 /** Foto de referencia situada en la escena (360°, panorámica de móvil o foto normal). */

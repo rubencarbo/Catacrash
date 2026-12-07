@@ -11,6 +11,7 @@ import { repositionVehicle, type Pose, type RepositionResult } from './physics/r
 import { Dial, headingText, roadHeadings } from './tools/dial';
 import { applyAllMarks, getMark, setMark } from './physics/marks';
 import { pickEntity } from './tools/basic';
+import { kitMembers, moveKit } from './model/roadKits';
 import { toast } from './ui/dom';
 
 export interface ToolEvent {
@@ -123,7 +124,7 @@ export class Editor {
     store.onSelect(() => this.refreshSelection());
     world.onRebuilt = () => this.refreshSelection();
     vp.onFrame(() => {
-      this.handles.update(vp.camera);
+      this.handles.update(vp.camera, vp.renderer.domElement.clientHeight);
       this.selBox?.update();
     });
   }
@@ -280,7 +281,10 @@ export class Editor {
     const obj = this.world.objects.get(id);
     if (!ent || !obj || !ev.ground || ent.kind === 'overlay') return false;
     this.select(id);
-    this.entMove = { id, obj, start: ev.ground.clone(), base: obj.position.clone(), dx: 0, dz: 0 };
+    // las piezas de una vía tipo (cruce, glorieta…) se mueven juntas
+    const ids = (ent.kind === 'road' || ent.kind === 'roundabout') && ent.kit ? kitMembers(this.store.project, ent.kit.group).map((m) => m.id) : [id];
+    const objs = ids.map((i) => this.world.objects.get(i)).filter((o): o is THREE.Object3D => !!o).map((o) => ({ obj: o, base: o.position.clone() }));
+    this.entMove = { id, objs, start: ev.ground.clone(), base: obj.position.clone(), dx: 0, dz: 0 };
     this.pressConsumed = true;
     this.capture();
     this.vp.renderer.domElement.style.cursor = 'grabbing';
@@ -294,7 +298,7 @@ export class Editor {
   }
   private pointers = new Set<number>();
   private hold: { timer: number; x: number; y: number } | null = null;
-  private entMove: { id: string; obj: THREE.Object3D; start: THREE.Vector3; base: THREE.Vector3; dx: number; dz: number } | null = null;
+  private entMove: { id: string; objs: { obj: THREE.Object3D; base: THREE.Vector3 }[]; start: THREE.Vector3; base: THREE.Vector3; dx: number; dz: number } | null = null;
 
   private startHold(e: PointerEvent, ms: number) {
     const { clientX: x, clientY: y } = e;
@@ -388,7 +392,8 @@ export class Editor {
     if (!g) return;
     m.dx = g.x - m.start.x;
     m.dz = g.z - m.start.z;
-    m.obj.position.set(m.base.x + m.dx, m.base.y, m.base.z + m.dz);
+    for (const o of m.objs) o.obj.position.set(o.base.x + m.dx, o.base.y, o.base.z + m.dz);
+    this.vp.invalidate();
   }
 
   private endEntityMove() {
@@ -398,15 +403,14 @@ export class Editor {
     this.vp.renderer.domElement.style.cursor = '';
     const e = this.store.get(m.id);
     if (!e || Math.hypot(m.dx, m.dz) < 0.05) {
-      m.obj.position.copy(m.base);
+      for (const o of m.objs) o.obj.position.copy(o.base);
       return;
     }
     const { dx, dz } = m;
     this.store.edit(() => {
-      if ('points' in e) for (const p of e.points) (p.x += dx), (p.z += dz);
-      else if (e.kind === 'roundabout') (e.cx += dx), (e.cz += dz);
+      if (e.kind === 'road' || e.kind === 'roundabout' || 'points' in e) moveKit(this.store.project, e, dx, dz);
       else if (e.kind === 'photo') (e.x += dx), (e.z += dz);
-    }, { type: 'entity', id: m.id });
+    }, m.objs.length > 1 ? { type: 'entities' } : { type: 'entity', id: m.id });
     toast(`Movido ${(Math.round(Math.hypot(dx, dz) * 10) / 10).toString().replace('.', ',')} m: ${e.name || 'elemento'}. Ctrl+Z para deshacer.`);
   }
 
@@ -593,7 +597,19 @@ export class Editor {
         return;
       }
       if (d.button === 0) this.tool.click?.(ev);
-      else if (d.button === 2) this.tool.rightClick?.(ev);
+      else if (d.button === 2) {
+        // clic derecho sobre una vía: abrir su editor (carriles, arcén, tipo…)
+        if (this.editRoad && (this.tool.id === 'select' || !this.tool.rightClick)) {
+          const id = pickEntity(this, ev);
+          const ent = id ? this.store.get(id) : null;
+          if (ent && (ent.kind === 'road' || ent.kind === 'roundabout')) {
+            this.select(id);
+            this.editRoad(id!);
+            return;
+          }
+        }
+        this.tool.rightClick?.(ev);
+      }
     }
   }
 
@@ -842,7 +858,12 @@ export class Editor {
   /** Empieza a colocar una posición del croquis (① ② ③ o intermedia) de un vehículo. */
   placeMark: ((id: string, role: MarkRole) => void) | null = null;
   /** Empieza a colocar un vehículo, peatón o animal nuevo con sus posiciones en orden (A1, A2…). */
-  addVehicle: ((spec: VehicleSpec) => void) | null = null;
+  addVehicle: ((spec: VehicleSpec, at?: { x: number; z: number }) => void) | null = null;
+  /** Abrir el editor de una vía (clic derecho o «Modificar vía»). */
+  editRoad: ((id: string) => void) | null = null;
+  /** Plano: mostrar todos los puntos de la vía seleccionada para doblarla (si no, solo los extremos). */
+  shapeEdit = false;
+  private shapeFor = '';
   /** Abre la paleta del plano 2D en una pestaña. */
   openPalette: ((tab: 'vias' | 'vehiculos' | 'animales' | 'senales' | 'entorno' | 'restos') => void) | null = null;
   /** Empieza la calibración de escala de un calco (dos clics y la distancia real). */
@@ -901,7 +922,8 @@ export class Editor {
     const editing = this.tool.id === 'select' || this.tool.id === 'vehicle';
     if (this.gizmoOn && (e.kind === 'prop' || e.kind === 'vehicle') && gt && obj?.visible && editing) this.gizmo.attach(gt);
     this.dial.show(editing && !this.gizmoOn ? e : null, sel?.mark);
-    if (this.tool.handles) this.handles.show(e, sel?.point);
+    if (this.shapeFor !== e.id) (this.shapeEdit = false), (this.shapeFor = e.id);
+    if (this.tool.handles) this.handles.show(e, sel?.point, document.body.classList.contains('plano') && !this.shapeEdit);
   }
 
   // ---------- acciones ----------
@@ -936,6 +958,7 @@ export class Editor {
     const c = structuredClone(e) as Entity;
     c.id = newId();
     c.name = e.name + ' (copia)';
+    if ((c.kind === 'road' || c.kind === 'roundabout') && c.kit) delete c.kit;
     if (c.kind === 'prop' || c.kind === 'vehicle') {
       c.x += c.kind === 'vehicle' ? c.spec.W + 1 : 2;
       c.z += 2;
