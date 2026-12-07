@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onFoot } from '../vehicles/spec';
 import type { Store } from '../model/store';
 import type { VehicleEntity } from '../model/types';
 import type { Viewport } from '../scene/viewport';
@@ -23,6 +24,7 @@ export class Player {
     private vp: Viewport,
   ) {
     vp.onFrame((dt) => this.frame(dt));
+    vp.busy(() => this.playing);
   }
 
   on(fn: () => void) {
@@ -41,6 +43,7 @@ export class Player {
     const { start, end } = this.range();
     this.time = Math.min(end, Math.max(start, t));
     this.world.setTime(this.time);
+    this.vp.invalidate();
     this.emit();
   }
 
@@ -103,7 +106,7 @@ export class Player {
     } else {
       // Ojos del conductor (volante a la izquierda)
       const sp = v.spec;
-      const eye = new THREE.Vector3(-sp.W * 0.2, sp.tipo === 'peaton' ? sp.H * 0.94 : sp.H * 0.8, -sp.L / 2 + sp.volD + sp.batalla * 0.42);
+      const eye = new THREE.Vector3(-sp.W * 0.2, onFoot(sp.tipo) ? sp.H * 0.94 : sp.H * 0.8, -sp.L / 2 + sp.volD + sp.batalla * 0.42);
       if (sp.tipo === 'moto' || sp.tipo === 'ciclomotor' || sp.tipo === 'bicicleta' || sp.tipo === 'patinete') eye.set(0, sp.H + 0.45, 0);
       obj.updateMatrixWorld(true);
       const pos = eye.clone().applyMatrix4(obj.matrixWorld);

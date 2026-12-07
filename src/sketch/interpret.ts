@@ -1,4 +1,5 @@
 import { ROAD_PRESETS, emptyProject } from '../model/defaults';
+import { onFoot } from '../vehicles/spec';
 import { newId } from '../model/store';
 import type { Band, CtrlPoint, Entity, OverlayEntity, Params, Pose, Project, PropEntity, RoadEntity, RoadProfile, VehicleEntity, VehicleMarks, VehicleType } from '../model/types';
 import { CATALOG } from '../scene/props';
@@ -46,6 +47,15 @@ const VTYPE: Record<string, VehicleType> = {
   bicicleta: 'bicicleta',
   patinete: 'patinete',
   peaton: 'peaton',
+  perro: 'perro',
+  gato: 'gato',
+  conejo: 'conejo',
+  zorro: 'zorro',
+  jabali: 'jabali',
+  ciervo: 'ciervo',
+  caballo: 'caballo',
+  vaca: 'vaca',
+  animal: 'perro',
 };
 const COLORS = ['#c62828', '#1565c0', '#f2f2f2', '#2e7d32', '#212121', '#9e9e9e', '#f9a825', '#6d4c41'];
 
@@ -268,7 +278,7 @@ export function projectFromSketch(r: SketchResult, w: number, h: number, imageUr
       heading: at.h,
       color: tipo === 'peaton' ? '#3d6e9e' : COLORS[i % COLORS.length],
       plate: '',
-      occupants: tipo === 'peaton' ? 0 : 1,
+      occupants: onFoot(tipo) ? 0 : 1,
       cargo: 0,
       damage: [],
       photos: [],

@@ -92,7 +92,10 @@ function hatchTexture() {
 }
 
 function std(params: THREE.MeshStandardMaterialParameters) {
-  return new THREE.MeshStandardMaterial(params);
+  const m = new THREE.MeshStandardMaterial(params);
+  // compartido entre muchos objetos: nunca se libera al borrar uno
+  m.userData.shared = true;
+  return m;
 }
 
 const asphaltTex = {

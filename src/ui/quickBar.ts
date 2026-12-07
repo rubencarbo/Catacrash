@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Editor } from '../editor';
 import type { MarkRole, VehicleEntity } from '../model/types';
-import { roleOfKey, applyAllMarks, getMark, ROLES, setMark } from '../physics/marks';
+import { roleOfKey, applyAllMarks, getMark, markList, retagMark, ROLES, setMark, type SeqTag } from '../physics/marks';
 import { openFitDialog } from './fitDialog';
 import { alignToRoad, giveMotion, rotateBy } from './actions';
 import { clear, h } from './dom';
@@ -57,17 +57,21 @@ export function buildQuickBar(ed: Editor, host: HTMLElement) {
     if (e.kind === 'vehicle' && sel?.mark) {
       const v = e as VehicleEntity;
       const role = roleOfKey(sel.mark);
+      const me = markList(v).find((x) => x.key === sel.mark);
+      const cur: SeqTag = role === 'fin' ? 'pf' : role === 'col' || me?.pose.pc ? 'pc' : 'paso';
+      const tagChip = (t: SeqTag, txt: string, tip: string) =>
+        h('button', { class: `qb-chip tag-${t}` + (t === cur ? ' on' : ''), title: tip, onclick: () => t !== cur && retag(ed, v, sel.mark!, t) }, txt);
       el.append(
-        h('span', { class: `qb-name mark-${role}` }, `${v.label}${ROLES[role].n === '·' ? '·' : ROLES[role].n} · ${ROLES[role].name}`),
+        h('span', { class: `qb-name mark-${role}` }, me ? (me.tag ? `${me.label} · ${me.tag}` : me.label) : v.label),
         b(IC.left, 'Girar 15° a la izquierda', () => rotateBy(ed, e.id, -15)),
         b(IC.right, 'Girar 15° a la derecha', () => rotateBy(ed, e.id, 15)),
         b(IC.flip, 'Invertir el sentido (180°)', () => rotateBy(ed, e.id, 180)),
         b(IC.align, 'Alinear con la carretera', () => alignToRoad(ed, e.id)),
         sep(),
-        h('span', { class: 'qb-lab' }, 'Es la posición'),
-        ...(['ini', 'mid', 'col', 'post', 'fin'] as MarkRole[]).map((r) =>
-          h('button', { class: `qb-chip mark-${r}` + (r === role ? ' on' : ''), title: `${ROLES[r].long}: ${ROLES[r].help}`, onclick: () => r !== role && changeRole(ed, v, sel.mark!, r) }, ROLES[r].n === '·' ? '·' : ROLES[r].n),
-        ),
+        h('span', { class: 'qb-lab' }, 'Es'),
+        tagChip('paso', 'De paso', 'Una posición por la que pasó (sin chocar)'),
+        tagChip('pc', 'PC', 'Aquí chocó: punto de colisión (el primero es PC1; los siguientes, PC2, PC3…)'),
+        tagChip('pf', 'PF', 'Aquí quedó parado: posición final'),
         sep(),
         h('button', { class: 'qb-btn', title: `Seleccionar el vehículo ${v.label}`, onclick: () => ed.select(v.id) }, 'Vehículo'),
         h('button', { class: 'qb-btn danger', title: 'Quitar esta posición (Supr)', html: IC.del, onclick: () => ed.deleteSelection() }),
@@ -170,8 +174,19 @@ export function buildQuickBar(ed: Editor, host: HTMLElement) {
   });
 }
 
+/** Cambia lo que es una posición (de paso, PC o PF) y vuelve a deducir el movimiento. */
+function retag(ed: Editor, v: VehicleEntity, key: string, t: SeqTag) {
+  ed.store.begin();
+  const nk = retagMark(v, key, t);
+  if (!v.marks?.col) delete ed.store.project.impactLocked;
+  applyAllMarks(ed.world, ed.store.project);
+  ed.store.end();
+  ed.store.notify({ type: 'env' });
+  if (nk) ed.selectMark(v.id, nk);
+}
+
 /** Cambia el papel de una posición (p. ej. de intermedia a inicial); si ya había una, se intercambian. */
-function changeRole(ed: Editor, v: VehicleEntity, key: string, role: MarkRole) {
+export function changeRole(ed: Editor, v: VehicleEntity, key: string, role: MarkRole) {
   const pose = getMark(v, key);
   if (!pose) return;
   ed.store.begin();

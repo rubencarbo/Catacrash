@@ -120,7 +120,7 @@ export function buildLinear(e: LinearEntity, terrain: Terrain, surfaceH?: (x: nu
       const w = num(P.ancho, 0.22) / 2;
       // apoyada en la superficie real (la calzada puede estar por encima del terreno)
       if (surfaceH) for (const q of S) q.y = surfaceH(q.x, q.z);
-      const mat = new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      const mat = skidMat();
       for (let i = 0; i < n; i++) {
         const o = (i - (n - 1) / 2) * sep;
         const m = new THREE.Mesh(extrude(S, [[o + w, 0.025], [o - w, 0.025], [o - w, 0.045], [o + w, 0.045]], ground), mat);
@@ -301,4 +301,14 @@ function buildPowerLine(g: THREE.Group, e: LinearEntity, S: PathSample[], terrai
     }
   }
   void S;
+}
+
+/** Material de las huellas de neumático (uno para todas). */
+let skidM: THREE.MeshBasicMaterial | null = null;
+function skidMat() {
+  if (!skidM) {
+    skidM = new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    skidM.userData.shared = true;
+  }
+  return skidM;
 }

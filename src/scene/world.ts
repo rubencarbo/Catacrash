@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onFoot } from '../vehicles/spec';
 import type { Change, Store } from '../model/store';
 import type { AreaEntity, Entity, LinearEntity, MarkRole, OverlayEntity, PropEntity, RiverEntity, RoadEntity, RoundaboutEntity, VehicleEntity } from '../model/types';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
@@ -54,7 +55,7 @@ export class World {
     vp.afterRender(() => this.callouts.update());
     this.createTerrain();
     this.rebuildAll();
-    store.on((c) => this.onChange(c));
+    store.on((c) => (this.onChange(c), vp.invalidate(400)));
     vp.onFrame((dt) => {
       const n = MAT.water.normalMap;
       if (n) n.offset.x += dt * 0.02;
@@ -109,6 +110,7 @@ export class World {
       this.pendingFull = false;
       this.pendingIds.clear();
       this.onRebuilt?.();
+      this.vp.invalidate(400);
     });
   }
 
@@ -272,19 +274,12 @@ export class World {
     wrap.add(o);
     // marcas viales (línea de detención y su rótulo, paso de peatones, flechas): siempre por
     // encima del asfalto, aunque el firme tenga bombeo o la vía esté un poco elevada
-    if (CATALOG[e.type]?.category === 'Marcas viales') {
+    if (CATALOG[e.type]?.category === 'Marcas viales' || CATALOG[e.type]?.flat) {
       o.position.y += 0.03;
       o.traverse((c) => {
         const m = c as THREE.Mesh;
         if (!m.isMesh) return;
-        const fix = (mm: THREE.Material) => {
-          const k = mm.clone();
-          k.polygonOffset = true;
-          k.polygonOffsetFactor = -6;
-          k.polygonOffsetUnits = -12;
-          return k;
-        };
-        m.material = Array.isArray(m.material) ? m.material.map(fix) : fix(m.material);
+        m.material = Array.isArray(m.material) ? m.material.map(onTopMat) : onTopMat(m.material);
         m.renderOrder = 3;
       });
     }
@@ -556,7 +551,7 @@ export class World {
       const intactModel = buildVehicle({ ...e, damage: [] });
       const crashedModel = dmg.length ? damaged : intactModel;
       for (const mk of marks) {
-        const g = this.makeGhost(e, mk.pose, mk.label, mk.role, mk.role === 'fin' || mk.role === 'post' ? crashedModel : intactModel);
+        const g = this.makeGhost(e, mk.pose, mk.tag ? `${mk.label} · ${mk.tag}` : mk.label, mk.role, mk.role === 'fin' || mk.role === 'post' ? crashedModel : intactModel);
         g.userData.mark = mk.key;
         g.traverse((c) => {
           c.userData.mark = mk.key;
@@ -618,7 +613,7 @@ export class World {
     g.add(edges, fill, nose);
     const div = document.createElement('div');
     div.className = 'label ghost-tag' + (role ? ` mark-${role}` : '');
-    div.textContent = role ? `${tag} · ${role === 'ini' ? 'inicial' : role === 'col' ? 'choque' : role === 'fin' ? 'final' : role === 'post' ? 'tras el choque' : 'paso'}` : `${e.label} ${tag}`;
+    div.textContent = role ? tag : `${e.label} ${tag}`;
     div.style.setProperty('--chip', e.color);
     const lbl = new CSS2DObject(div);
     lbl.position.set(0, sp.H + 0.3, 0);
@@ -639,6 +634,7 @@ export class World {
     gh.traverse((c) => {
       if (c instanceof CSS2DObject) c.element.remove();
     });
+    disposeOwn(gh);
     this.ghosts.delete(id);
   }
 
@@ -753,7 +749,7 @@ export class World {
     const yRt = at((hf - hr) / 2, hw);
     const y0 = (yF + yR + yL + yRt) / 4;
     obj.position.set(pose.x, y0, pose.z);
-    const ped = sp.tipo === 'peaton';
+    const ped = onFoot(sp.tipo);
     // cabeceo al frenar/acelerar y balanceo en curva (suspensión)
     const dyn = ped ? 0 : 1;
     const pitch = ped ? 0 : Math.atan2(yF - yR, hf + hr) + dyn * Math.max(-0.06, Math.min(0.06, pose.ax * 0.0055));
@@ -994,4 +990,34 @@ function planoSymbol(e: PropEntity): string | null {
     default:
       return null;
   }
+}
+
+/** Copia del material que se dibuja siempre por encima del asfalto (una por material, compartida). */
+const onTopCache = new WeakMap<THREE.Material, THREE.Material>();
+function onTopMat(mm: THREE.Material) {
+  let k = onTopCache.get(mm);
+  if (!k) {
+    k = mm.clone();
+    k.polygonOffset = true;
+    k.polygonOffsetFactor = -6;
+    k.polygonOffsetUnits = -12;
+    onTopCache.set(mm, k);
+  }
+  return k;
+}
+
+/**
+ * Libera geometrías y materiales propios de un grupo (contornos, rellenos, recorridos). No toca
+ * las copias del modelo (comparten geometría y materiales con el vehículo) ni lo compartido.
+ */
+function disposeOwn(root: THREE.Object3D) {
+  const walk = (o: THREE.Object3D) => {
+    if (o.userData.planoSolid) return;
+    const m = o as THREE.Mesh;
+    if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
+    const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
+    for (const mm of mats) if (!mm.userData.shared) mm.dispose();
+    for (const c of o.children) walk(c);
+  };
+  walk(root);
 }

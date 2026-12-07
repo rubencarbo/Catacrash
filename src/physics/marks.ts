@@ -1,4 +1,5 @@
 import type { CtrlPoint, MarkRole, Pose, Project, RoadEntity, VehicleEntity } from '../model/types';
+import { footSpeed, onFoot } from '../vehicles/spec';
 import type { World } from '../scene/world';
 import { Path } from './path';
 import { initialSpeedFor } from './fit';
@@ -16,8 +17,8 @@ import { MU, simulate, type SimInput } from './sim';
 
 export const ROLES: Record<MarkRole, { n: string; name: string; long: string; help: string }> = {
   ini: { n: '1', name: 'Inicial', long: 'Posición inicial', help: 'Dónde estaba al empezar la secuencia (por ejemplo, cuando apareció el peligro).' },
-  col: { n: '2', name: 'Colisión', long: 'Posición en el choque', help: 'Dónde estaba exactamente en el instante del choque.' },
-  fin: { n: '3', name: 'Final', long: 'Posición final', help: 'Dónde quedó detenido después del accidente.' },
+  col: { n: 'PC', name: 'Choque (PC1)', long: 'Posición en el choque (PC1)', help: 'Dónde estaba exactamente en el instante del choque.' },
+  fin: { n: 'PF', name: 'Final (PF)', long: 'Posición final (PF)', help: 'Dónde quedó detenido después del accidente.' },
   mid: { n: '·', name: 'Intermedia', long: 'Posición intermedia', help: 'Un punto por el que pasó entre la inicial y la del choque.' },
   post: { n: '+', name: 'Tras el choque', long: 'Posición después del choque', help: 'Por dónde pasó después del primer choque: por ejemplo, donde golpeó contra una farola, un muro u otro vehículo.' },
 };
@@ -40,7 +41,7 @@ export function frontPoint(e: VehicleEntity, p: Pose) {
 }
 
 /** Lista de posiciones de un vehículo con su papel (para dibujarlas y seleccionarlas). */
-export function markList(e: VehicleEntity): { key: string; role: MarkRole; pose: Pose; label: string }[] {
+export function markList(e: VehicleEntity): { key: string; role: MarkRole; pose: Pose; label: string; tag: string }[] {
   const m = e.marks;
   if (!m) return [];
   // en orden de tiempo, como se numeran en el croquis: A1, A2, A3…
@@ -57,7 +58,49 @@ export function markList(e: VehicleEntity): { key: string; role: MarkRole; pose:
   if (m.col) seq.push({ key: 'col', role: 'col', pose: m.col });
   (m.post ?? []).forEach((p, i) => seq.push({ key: `post:${i}`, role: 'post', pose: p }));
   if (m.fin) seq.push({ key: 'fin', role: 'fin', pose: m.fin });
-  return seq.map((x, i) => ({ ...x, label: `${e.label}${i + 1}` }));
+  let pc = m.col ? 1 : 0;
+  return seq.map((x, i) => ({
+    ...x,
+    label: `${e.label}${i + 1}`,
+    // lo que es esa posición, como en el croquis: inicio, PC1, PC2… (choques) y PF (final)
+    tag: x.role === 'ini' ? 'inicio' : x.role === 'col' ? 'PC1' : x.role === 'fin' ? 'PF' : x.role === 'post' && x.pose.pc ? `PC${++pc}` : '',
+  }));
+}
+
+export type SeqTag = 'paso' | 'pc' | 'pf';
+
+/**
+ * Cambia lo que es una posición (de paso, choque o final) reordenando el modelo a partir de la
+ * secuencia en el tiempo: antes del primer choque van la inicial y las de paso; el primer PC es la
+ * posición en el choque; después, las de paso y los demás choques (PC2…); PF es la final.
+ * Devuelve la clave nueva de esa posición.
+ */
+export function retagMark(e: VehicleEntity, key: string, tag: SeqTag): string | null {
+  const list = markList(e).map((x) => ({ pose: { ...x.pose }, tag: (x.role === 'fin' ? 'pf' : x.role === 'col' || x.pose.pc ? 'pc' : 'paso') as SeqTag, me: x.key === key }));
+  const it = list.find((x) => x.me);
+  if (!it) return null;
+  it.tag = tag;
+  // solo puede haber una final: la última marcada como PF (las demás pasan a ser de paso)
+  if (tag === 'pf') for (const x of list) if (!x.me && x.tag === 'pf') x.tag = 'paso';
+  const fin = list.find((x) => x.tag === 'pf');
+  const rest = list.filter((x) => x !== fin);
+  const iPc = rest.findIndex((x) => x.tag === 'pc');
+  const m: NonNullable<VehicleEntity['marks']> = {};
+  const clean = (p: Pose): Pose => ({ x: p.x, z: p.z, h: p.h });
+  const before = iPc < 0 ? rest : rest.slice(0, iPc);
+  if (before.length) m.ini = clean(before[0].pose);
+  if (before.length > 1) m.mid = before.slice(1).map((x) => clean(x.pose));
+  if (iPc >= 0) {
+    m.col = clean(rest[iPc].pose);
+    const after = rest.slice(iPc + 1);
+    if (after.length) m.post = after.map((x) => (x.tag === 'pc' ? { ...clean(x.pose), pc: true } : clean(x.pose)));
+  }
+  if (fin) m.fin = clean(fin.pose);
+  e.marks = m;
+  // la clave nueva de la posición cambiada
+  const target = it.pose;
+  const found = markList(e).find((x) => x.pose.x === target.x && x.pose.z === target.z && x.pose.h === target.h);
+  return found?.key ?? null;
 }
 
 /** Papel de una posición a partir de su clave ('mid:2' → 'mid', 'post:0' → 'post', 'col' → 'col'). */
@@ -74,7 +117,10 @@ export function getMark(e: VehicleEntity, key: string): Pose | null {
 }
 export function setMark(e: VehicleEntity, key: string, p: Pose | null) {
   const m = (e.marks ??= {});
-  const pose = p ? { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, h: Math.round((((p.h % 360) + 360) % 360) * 10) / 10 } : null;
+  const pose: Pose | null = p ? { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, h: Math.round((((p.h % 360) + 360) % 360) * 10) / 10 } : null;
+  // PC2, PC3…: se conserva al mover la posición (pc: false lo quita)
+  const prevPc = key.startsWith('post:') ? m.post?.[Number(key.slice(5))]?.pc : undefined;
+  if (pose && (p?.pc ?? prevPc) && (key === 'post' || key.startsWith('post:'))) pose.pc = true;
   if (key === 'mid') {
     if (pose) (m.mid ??= []).push(pose);
   } else if (key === 'post') {
@@ -187,7 +233,7 @@ function extend(world: World, roads: RoadEntity[], p: CtrlPoint, h: number, len:
 
 /** Límite de velocidad de la vía bajo un punto (para la velocidad por defecto). */
 function defaultSpeed(world: World, roads: RoadEntity[], e: VehicleEntity, p: Pose) {
-  if (e.spec.tipo === 'peaton') return 5;
+  if (onFoot(e.spec.tipo)) return footSpeed(e.spec.tipo);
   if (e.spec.tipo === 'bicicleta' || e.spec.tipo === 'patinete') return 18;
   const r = onRoad(world, roads, p.x, p.z, p.h);
   return r?.road.limit ? Math.round(r.road.limit * 0.9) : 50;
@@ -205,6 +251,15 @@ export function applyMarks(world: World, e: VehicleEntity) {
     e.x = m.fin.x;
     e.z = m.fin.z;
     e.heading = m.fin.h;
+  }
+  // una sola posición (p. ej. un animal o un coche aparcado): se queda quieto ahí
+  const only = m.ini && !m.col && !m.fin && !m.mid?.length && !m.post?.length ? m.ini : null;
+  if (only) {
+    e.x = only.x;
+    e.z = only.z;
+    e.heading = only.h;
+    delete e.drive;
+    return;
   }
   if (!m.ini && !m.col) {
     if (!m.fin && m.mid?.length) {

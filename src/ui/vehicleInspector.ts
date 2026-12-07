@@ -1,4 +1,5 @@
 import type { Editor } from '../editor';
+import { footSpeed, onFoot } from '../vehicles/spec';
 import { newId } from '../model/store';
 import type { DamageSide, DamageZone, DriverEvent, MarkRole, RoadEntity, SpecKey, VehicleEntity, VehicleType } from '../model/types';
 import { readImage } from '../tools/overlayTool';
@@ -52,7 +53,7 @@ export function renderVehicleInspector(el: HTMLElement, ed: Editor, e: VehicleEn
         h('span', {}, 'Color'),
         h('input', { type: 'color', value: e.color, onchange: (ev: Event) => change(() => (e.color = (ev.target as HTMLInputElement).value)) }),
       ),
-      sp.tipo !== 'peaton' && sp.tipo !== 'bicicleta' && sp.tipo !== 'patinete'
+      !onFoot(sp.tipo) && sp.tipo !== 'bicicleta' && sp.tipo !== 'patinete'
         ? h(
             'label',
             { class: 'field' },
@@ -60,8 +61,8 @@ export function renderVehicleInspector(el: HTMLElement, ed: Editor, e: VehicleEn
             h('input', { type: 'text', value: e.plate, maxlength: 10, placeholder: '0000 XXX', onchange: (ev: Event) => change(() => (e.plate = (ev.target as HTMLInputElement).value.toUpperCase())) }),
           )
         : null,
-      sp.tipo !== 'peaton' ? numberField('Ocupantes', e.occupants, (v) => change(() => (e.occupants = Math.max(0, Math.round(v)))), '', 1, 0, 90) : null,
-      sp.tipo !== 'peaton' ? numberField('Carga', e.cargo, (v) => change(() => (e.cargo = Math.max(0, v))), 'kg', 10, 0) : null,
+      !onFoot(sp.tipo) ? numberField('Ocupantes', e.occupants, (v) => change(() => (e.occupants = Math.max(0, Math.round(v)))), '', 1, 0, 90) : null,
+      !onFoot(sp.tipo) ? numberField('Carga', e.cargo, (v) => change(() => (e.cargo = Math.max(0, v))), 'kg', 10, 0) : null,
     ),
     h(
       'div',
@@ -71,7 +72,7 @@ export function renderVehicleInspector(el: HTMLElement, ed: Editor, e: VehicleEn
       numberField('Rumbo', e.heading, (v) => change(() => (e.heading = ((v % 360) + 360) % 360)), '°', 1),
     ),
   );
-  const mass = sp.masa + (sp.tipo === 'peaton' ? 0 : Math.max(0, e.occupants - 1) * 75 + e.cargo);
+  const mass = sp.masa + (onFoot(sp.tipo) ? 0 : Math.max(0, e.occupants - 1) * 75 + e.cargo);
   el.append(h('p', { class: 'muted' }, `Masa total en el accidente: ${mass.toLocaleString('es-ES')} kg (en orden de marcha con conductor${e.occupants > 1 ? ` + ${e.occupants - 1} ocupante(s)` : ''}${e.cargo ? ' + carga' : ''}).`));
 
   // ---------- Ficha técnica ----------
@@ -122,8 +123,8 @@ export function renderVehicleInspector(el: HTMLElement, ed: Editor, e: VehicleEn
     f.prepend(h('span', { class: `src src-${src}`, title: tip }, badge));
     return f;
   };
-  if (sp.tipo === 'peaton') {
-    el.append(h('div', { class: 'grid2' }, row('H', 'Estatura', 'm', 0.01), row('masa', 'Masa', 'kg', 1)));
+  if (onFoot(sp.tipo)) {
+    el.append(h('div', { class: 'grid2' }, row('L', 'Longitud', 'm', 0.01), row('H', sp.tipo === 'peaton' ? 'Estatura' : 'Altura', 'm', 0.01), row('masa', 'Masa', 'kg', 1)));
   } else {
     el.append(
       h(
@@ -190,7 +191,7 @@ export function renderVehicleInspector(el: HTMLElement, ed: Editor, e: VehicleEn
   renderMarks(el, ed, e);
   renderDrive(el, ed, e);
   renderPins(el, ed, e);
-  if (sp.tipo !== 'peaton') renderDamage(el, ed, e, numberField);
+  if (!onFoot(sp.tipo)) renderDamage(el, ed, e, numberField);
   renderPhotos(el, ed, e);
 }
 
@@ -371,7 +372,7 @@ function renderDrive(el: HTMLElement, ed: Editor, e: VehicleEntity) {
             change(() => {
               e.drive = {
                 path: laneRoute(ed.world, roads, e.x, e.z, e.heading),
-                speed: e.spec.tipo === 'peaton' ? 5 : 50,
+                speed: onFoot(e.spec.tipo) ? footSpeed(e.spec.tipo) : 50,
                 sync: false,
                 abs: true,
                 events: [],

@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import type { Editor, Tool } from '../editor';
 import { newId } from '../model/store';
-import type { MarkRole, SpecKey, VehicleEntity, VehicleSpec, VehicleType } from '../model/types';
+import type { MarkRole, Pose, SpecKey, VehicleEntity, VehicleSpec, VehicleType } from '../model/types';
 import { buildVehicle } from '../scene/vehicle3d';
 import { clear, fmt, h, toast } from '../ui/dom';
 import { ICON } from '../ui/icons';
 import { headingText, roadHeadings } from './dial';
-import { ROLES } from '../physics/marks';
+import { frontPoint, markList, ROLES, type SeqTag } from '../physics/marks';
 import { loadCatalog, loadLibrary, removeFromLibrary, searchCatalog, type SavedVehicle } from '../vehicles/catalog';
-import { completeSpec, genericSpec, parsePastedSpec, specFromRecord, TYPICAL, type CatalogRecord } from '../vehicles/spec';
+import { completeSpec, genericSpec, onFoot, parsePastedSpec, specFromRecord, TYPICAL, type CatalogRecord } from '../vehicles/spec';
 import { pickEntity } from './basic';
+
+
 
 const COLORS = ['#c62828', '#1565c0', '#f2f2f2', '#2e7d32', '#212121', '#9e9e9e', '#f9a825', '#6d4c41'];
 
@@ -112,6 +114,19 @@ export function vehicleTool(ed: Editor): Tool {
   /** Qué posición del croquis se está colocando y, si es de un vehículo ya creado, de cuál. */
   let role: MarkRole = 'col';
   let markFor: string | null = null;
+  /**
+   * Colocación en orden de tiempo (A1, A2, A3…): cada clic es la posición siguiente y se indica
+   * si es de paso, un punto de colisión (PC1, PC2…) o la posición final (PF).
+   */
+  let seq = true;
+  let tag: SeqTag = 'paso';
+  const roleFor = (v: VehicleEntity | null, t: SeqTag): MarkRole => {
+    const m = v?.marks ?? {};
+    if (t === 'pf') return 'fin';
+    if (t === 'pc') return m.col ? 'post' : 'col';
+    if (!m.ini && !m.col && !m.mid?.length) return 'ini';
+    return m.col ? 'post' : 'mid';
+  };
   let aim: { x: number; z: number; dragged: boolean } | null = null;
   let placedAt = 0;
 
@@ -126,6 +141,31 @@ export function vehicleTool(ed: Editor): Tool {
     }
     const v = markFor ? (ed.store.get(markFor) as VehicleEntity | undefined) : null;
     const who = v ? v.label : nextLabel(ed);
+    if (seq) {
+      const n = (v ? markList(v).length : 0) + 1;
+      const nPc = v ? (v.marks?.col ? 1 : 0) + (v.marks?.post ?? []).filter((p) => p.pc).length : 0;
+      const tagBtn = (t: SeqTag, txt: string, tip: string) =>
+        h('button', { class: `btn small seq-tag tag-${t}` + (tag === t ? ' on' : ''), title: tip, onclick: () => ((tag = t), showBanner(), ed.refreshOptions?.()) }, txt);
+      banner.append(
+        h('span', { class: `gb-n mark-${tag === 'pc' ? 'col' : tag === 'pf' ? 'fin' : n === 1 ? 'ini' : 'mid'}` }, `${who}${n}`),
+        h(
+          'div',
+          {},
+          h('strong', {}, n === 1 ? `¿Dónde estaba ${who} al principio?` : `¿Dónde estaba ${who} después? (posición ${who}${n})`),
+          h('span', {}, 'Haz clic en ese sitio (pulsa y arrastra para marcar hacia dónde iba). Esta posición es:'),
+          h(
+            'span',
+            { class: 'seq-tags' },
+            tagBtn('paso', n === 1 ? 'Inicio' : 'De paso', 'Una posición por la que pasó (sin chocar)'),
+            tagBtn('pc', `PC${nPc + 1} · choque`, 'Aquí chocó (punto de colisión)'),
+            tagBtn('pf', 'PF · final', 'Aquí quedó parado (posición final)'),
+          ),
+        ),
+        h('button', { class: 'btn small', onclick: () => finish() }, v ? 'Terminar' : 'Cancelar'),
+      );
+      banner.style.display = 'flex';
+      return;
+    }
     const q: Record<MarkRole, string> = {
       col: `¿Dónde estaba ${who} en el instante del choque?`,
       ini: `¿Dónde estaba ${who} al empezar (por ejemplo, cuando apareció el peligro)?`,
@@ -144,15 +184,47 @@ export function vehicleTool(ed: Editor): Tool {
   const stop = () => {
     pending = null;
     markFor = null;
+    seq = true;
+    tag = 'paso';
     role = 'col'; // el siguiente vehículo empieza por su posición en el choque
     clearGhost();
     showBanner();
     ed.refreshOptions?.();
   };
+  let lastTag: SeqTag = 'paso';
+  /** Termina la colocación (o la cancela si aún no hay vehículo). */
+  const finish = () => {
+    if (!markFor) return stop();
+    lastTag = 'pf';
+    next(false);
+  };
+  /** Un PC2, PC3…: si no hay ya un punto de colisión ahí, se añade en el frontal. */
+  const addCollisionNear = (v: VehicleEntity, pose: Pose) => {
+    const p = ed.store.project;
+    const f = frontPoint(v, pose);
+    const near = [p.impact, ...(p.collisions ?? [])].some((c) => c && Math.hypot(c.x - f.x, c.z - f.z) < 4);
+    if (!near) (p.collisions ??= []).push({ id: newId('pc'), x: Math.round(f.x * 100) / 100, z: Math.round(f.z * 100) / 100, note: `${v.label} (${markList(v).length + 1})` });
+  };
   /** Siguiente posición que falta del mismo vehículo (orden: ② choque → ① inicial → ③ final). */
   const next = (skipped = false) => {
     const v = markFor ? (ed.store.get(markFor) as VehicleEntity | undefined) : null;
     if (!v) return stop();
+    if (seq && !skipped && lastTag !== 'pf') {
+      // sigue con la posición siguiente del mismo vehículo
+      tag = 'paso';
+      showBanner();
+      ed.refreshOptions?.();
+      return;
+    }
+    if (seq) {
+      const id = v.id;
+      stop();
+      ed.setTool('select');
+      ed.select(id);
+      const ml = markList(v);
+      toast(`${v.label}: ${ml.length} posición(es) (${ml.map((m) => m.label).join(', ')}). Arrastra cualquiera para corregirla; con su barra puedes marcarla como PC o PF.`, 'info', 6000);
+      return;
+    }
     const order: MarkRole[] = ['col', 'ini', 'fin'];
     const i = order.indexOf(role);
     const rest = order.slice(i + 1).filter((r) => !v.marks?.[r as 'ini' | 'col' | 'fin']);
@@ -170,12 +242,20 @@ export function vehicleTool(ed: Editor): Tool {
     showBanner();
     ed.refreshOptions?.();
   };
+  ed.addVehicle = (spec) => {
+    ed.setTool('vehicle');
+    markFor = null;
+    seq = true;
+    tag = 'paso';
+    use(spec);
+  };
   ed.placeMark = (id, r) => {
     const v = ed.store.get(id) as VehicleEntity | undefined;
     if (!v) return;
     ed.setTool('vehicle');
     markFor = id;
     role = r;
+    seq = false;
     pending = v.spec;
     heading = v.marks?.col?.h ?? v.marks?.ini?.h ?? v.heading;
     makeGhost();
@@ -186,15 +266,22 @@ export function vehicleTool(ed: Editor): Tool {
   /** Coloca en (x, z) con el rumbo actual: un vehículo nuevo o una posición del que se está colocando. */
   const place = (x: number, z: number) => {
     if (!pending) return;
-    const pose = { x, z, h: heading };
+    const pose: Pose = { x, z, h: heading };
+    lastTag = tag;
     if (markFor) {
       const v = ed.store.get(markFor) as VehicleEntity | undefined;
       if (!v) return stop();
+      if (seq) role = roleFor(v, tag);
       ed.store.begin();
+      if (seq && tag === 'pc' && role === 'post') {
+        pose.pc = true;
+        addCollisionNear(v, pose);
+      }
       ed.commitMark(v, role, pose);
       next();
       return;
     }
+    if (seq) role = roleFor(null, tag);
     const n = ed.store.project.entities.filter((e) => e.kind === 'vehicle').length;
     const label = nextLabel(ed);
     const e: VehicleEntity = {
@@ -208,7 +295,7 @@ export function vehicleTool(ed: Editor): Tool {
       heading,
       color: pending.tipo === 'peaton' ? '#3d6e9e' : COLORS[n % COLORS.length],
       plate: '',
-      occupants: pending.tipo === 'peaton' ? 0 : 1,
+      occupants: onFoot(pending.tipo) ? 0 : 1,
       cargo: 0,
       damage: [],
       photos: [],
@@ -220,7 +307,7 @@ export function vehicleTool(ed: Editor): Tool {
     // y a continuación, las demás posiciones de este vehículo
     markFor = e.id;
     pending = e.spec;
-    next();
+    next(false);
     if (pending) makeGhost();
   };
 
@@ -314,7 +401,8 @@ export function vehicleTool(ed: Editor): Tool {
         return true;
       }
       if (e.key === 'Escape' && markFor) {
-        next(true);
+        if (seq) finish();
+        else next(true);
         return true;
       }
       if (e.key === 'Escape' && (pending || applyTo)) {
@@ -345,7 +433,7 @@ export function vehicleTool(ed: Editor): Tool {
         );
       }
       // qué posición del croquis se coloca
-      if (!applyTo) {
+      if (!applyTo && !seq) {
         const roleBox = h('div', { class: 'role-box' });
         roleBox.append(h('div', { class: 'cat-title' }, markFor ? `Posición de ${(ed.store.get(markFor) as VehicleEntity | undefined)?.label ?? ''}` : 'Colocar como'));
         const row = h('div', { class: 'role-row' });

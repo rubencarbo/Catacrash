@@ -40,7 +40,10 @@ export class Viewport {
   constructor(dom: HTMLElement) {
     this.dom = dom;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // en móviles y tabletas, menos píxeles y sombras más ligeras: igual de nítido a la vista y
+    // mucha menos memoria de vídeo, calor y batería
+    const small = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -85,7 +88,7 @@ export class Viewport {
     this.scene.add(this.sky);
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
+    this.sun.shadow.mapSize.set(small ? 2048 : 4096, small ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -170;
     sc.right = sc.top = 170;
@@ -97,7 +100,13 @@ export class Viewport {
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
 
-    new ResizeObserver(() => this.resize()).observe(dom);
+    new ResizeObserver(() => (this.resize(), this.invalidate())).observe(dom);
+    // cualquier interacción puede cambiar la escena: dibujar mientras dure
+    const poke = () => this.invalidate(500);
+    for (const ev of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'input', 'change', 'click']) document.addEventListener(ev, poke, { capture: true, passive: true });
+    dom.addEventListener('pointermove', poke, { passive: true });
+    THREE.DefaultLoadingManager.onLoad = () => this.invalidate();
+    document.addEventListener('visibilitychange', () => this.invalidate(500));
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -128,6 +137,40 @@ export class Viewport {
   /** Sin dibujar (p. ej. mientras un cálculo largo ocupa el procesador con la escena tapada). */
   paused = false;
 
+  /**
+   * Dibujo bajo demanda: la escena solo se vuelve a dibujar cuando algo cambia (cámara, edición,
+   * puntero, reproducción, animación de cámara…). Parada, la app apenas usa el procesador ni la
+   * batería. Como red de seguridad, se redibuja una vez por segundo.
+   */
+  private dirtyUntil = 0;
+  private lastDraw = 0;
+  private camSig = new Float64Array(18);
+  private busyFns: (() => boolean)[] = [];
+  /** Pide dibujar durante los próximos `ms` milisegundos. */
+  invalidate(ms = 250) {
+    this.dirtyUntil = Math.max(this.dirtyUntil, performance.now() + ms);
+  }
+  /** Mientras `fn` devuelva true, se dibuja en cada fotograma (p. ej. reproduciendo). */
+  busy(fn: () => boolean) {
+    this.busyFns.push(fn);
+  }
+  private cameraMoved() {
+    const e = this.camera.matrixWorld.elements;
+    const s = this.camSig;
+    let moved = false;
+    for (let i = 0; i < 16; i++)
+      if (Math.abs(e[i] - s[i]) > 1e-7) {
+        moved = true;
+        s[i] = e[i];
+      }
+    if (s[16] !== this.camera.fov || s[17] !== this.camera.aspect) {
+      moved = true;
+      s[16] = this.camera.fov;
+      s[17] = this.camera.aspect;
+    }
+    return moved;
+  }
+
   private frame() {
     if (this.paused) return;
     this.timer.update();
@@ -135,6 +178,11 @@ export class Viewport {
     this.stepFlight();
     this.stepKeys(dt);
     this.controls.update();
+    this.camera.updateMatrixWorld();
+    const now = performance.now();
+    const need = this.cameraMoved() || now < this.dirtyUntil || !!this.flight || this.keys.size > 0 || this.busyFns.some((f) => f()) || now - this.lastDraw > 1000;
+    if (!need) return;
+    this.lastDraw = now;
     // la cámara nunca atraviesa el suelo
     if (this.groundHeight) {
       const c = this.camera.position;

@@ -4,7 +4,7 @@ Aplicación web (three.js, sin servidor) para **recrear escenarios de accidentes
 
 ## Cómo se trabaja: del croquis al accidente en movimiento
 
-La reconstrucción nunca empieza de cero: siempre hay datos (como mínimo un croquis a mano) con las posiciones de los vehículos y los puntos de colisión. Se trabaja en dos pasos:
+Normalmente hay datos (como mínimo un croquis a mano) con las posiciones de los vehículos y los puntos de colisión; si no, el croquis se dibuja desde cero en la propia app (ver «Croquis nuevo desde cero»). Se trabaja en dos pasos:
 
 Para crear el escenario se elige «Croquis + fotos del lugar»: la IA lee el croquis y usa las fotos (hasta 4) para completar lo que el dibujo no dice (carriles, señales, farolas, árboles, muros…); las posiciones, los choques y las huellas salen solo del croquis. Croquis y fotos se guardan con el caso y salen en el informe.
 
@@ -13,7 +13,7 @@ Para crear el escenario se elige «Croquis + fotos del lugar»: la IA lee el cro
 
 Lectura automática del croquis: se sube (o se pega) la foto del croquis dibujado a mano y Claude, un modelo de visión, lo interpreta: reconoce las vías y el cruce, cada vehículo con sus posiciones en orden (inicial, previas, choque, posteriores al choque, final o «PF»), los puntos de colisión («PC», también los secundarios), las huellas de frenada, las señales (STOP, ceda el paso, velocidad, semáforo), las marcas viales y los textos (nombre de la vía, punto kilométrico, sentidos, causa). La app monta el escenario a escala real: la escala sale de las cotas escritas si las hay, si no del ancho de la vía principal según su tipo y número de carriles, y si no del tamaño de los coches dibujados. Las vías secundarias terminan en el eje de la principal, los STOP llevan su línea de detención en el borde del cruce, los vehículos quedan con sus posiciones ① ② ③ El croquis no se pone en el suelo: la imagen original se guarda con el caso y sale en el informe; si se quiere comparar, se puede marcar «poner también el croquis en el suelo» y queda como calco alineado. Antes de crear la escena se muestra lo que se ha leído (resumen, vías, vehículos, señales, textos y dudas). Dentro de claude.ai funciona con la cuenta de quien la usa (pide permiso la primera vez); en una instalación propia, con una clave de la API de Anthropic guardada en el navegador. Los textos del croquis pasan al informe («Según el croquis»).
 
-Versión para el móvil: se elige sola por el ancho de la ventana (menos de 1100 px) y cambia en el momento al girar el móvil o redimensionar la ventana. Incluye: la escena a pantalla completa con gestos (un dedo gira, dos dedos acercan y desplazan), botones de planta/3D, seguir al vehículo y encuadrar; barra inferior para reproducir (al inicio, play, instante del choque, barra de tiempo y velocidad 1×–0,1×); un botón por vehículo que abre su ficha (velocidad de llegada y en el impacto, Δv, aplastamiento, cuándo se detiene, posiciones del croquis y coherencia), donde se puede indicar una velocidad conocida; y un menú para fotografiar un croquis con la cámara o elegirlo de la galería (la app lo lee y monta la escena), abrir el informe, ver el ejemplo o abrir un escenario guardado. Para mover un vehículo, una señal, una posición del croquis o cualquier elemento, se mantiene el dedo quieto sobre él hasta que vibra y se arrastra (un dedo que se desliza sin esperar mueve la cámara); dibujar el lugar se hace en el ordenador.
+Versión para el móvil: se elige sola por el ancho de la ventana (menos de 1100 px) y cambia en el momento al girar el móvil o redimensionar la ventana. Incluye: la escena a pantalla completa con gestos (un dedo gira, dos dedos acercan y desplazan), botones de planta/3D, seguir al vehículo y encuadrar; barra inferior para reproducir (al inicio, play, instante del choque, barra de tiempo y velocidad 1×–0,1×); un botón por vehículo que abre su ficha (velocidad de llegada y en el impacto, Δv, aplastamiento, cuándo se detiene, posiciones del croquis y coherencia), donde se puede indicar una velocidad conocida; y un menú para fotografiar un croquis con la cámara o elegirlo de la galería (la app lo lee y monta la escena), abrir el informe, ver el ejemplo o abrir un escenario guardado. Para mover un vehículo, una señal, una posición del croquis o cualquier elemento, se mantiene el dedo quieto sobre él hasta que vibra y se arrastra (un dedo que se desliza sin esperar mueve la cámara). El menú también tiene «Croquis nuevo desde cero», con la misma paleta que en el ordenador.
 
 Capas: dos botones en el panel de navegación (y en el móvil) muestran u ocultan las posiciones de los vehículos (①, intermedias, ②, ③ y el punto de colisión) y las marcas viales (líneas de las carreteras y glorietas, pasos de peatones, líneas de detención con su rótulo STOP, flechas y cebreados). Se recuerda la elección. Las señales verticales, semáforos, postes y demás objetos finos tienen un volumen de selección más grueso: se agarran y arrastran con facilidad, con preferencia sobre la carretera que hay debajo.
 
@@ -94,6 +94,20 @@ Terreno: tamaño de 150 a 1000 m y malla de 2, 1 o 0,5 m. Relieve real importand
 
 Ambiente: hora y mes (posición solar), firme mojado y niebla. Deshacer/rehacer, autoguardado en el navegador (IndexedDB) y exportación/importación en un único `.json`.
 
+### Croquis nuevo desde cero
+
+En el inicio, «Croquis nuevo desde cero» abre un plano vacío y la paleta «+ Añadir», con pestañas:
+
+- **Vías**: recta, curva, cruce en T, cruce en X, glorieta, incorporación (carril de aceleración) y autovía. Un estilo rápido (convencional, secundaria, urbana, avenida, sentido único, autovía, camino) rellena las opciones, y todas se cambian a mano: sentidos, carriles por sentido, ancho de carril, arcén, acera, mediana, línea central, largo, radio, ángulo del ramal, límite de velocidad y orientación (⟲/⟳ 15° y 90°). «Colocar en el plano ▸» y un clic donde va. Las vías quedan como carreteras normales: se editan después como cualquier otra.
+- **Vehículos** y **Animales** (perro, gato, conejo, zorro, jabalí, ciervo, caballo, vaca): al elegir uno se colocan sus posiciones en orden con clics (clic y arrastrar para orientarlo): A1, A2, A3… Antes de cada clic se indica qué es esa posición: «De paso», «PC · choque» (PC1, PC2…) o «PF · final». Al marcar PF termina ese vehículo. Un animal o vehículo con una sola posición queda quieto.
+- **Señales**, **Entorno** (árboles, farolas, postes, mobiliario urbano, muros…) y **Restos y huellas**: manchas (aceite, gasóleo, agua, refrigerante, arena, tierra; charco, reguero o salpicado), restos de la colisión (cristales, plásticos, piezas), piezas sueltas (paragolpes, retrovisor, tapacubos, rueda, faro, capó, matrícula), objetos en la vía (caja, neumático, saco, piedra, palé, bidón, rama, cilindro, esfera; con color y tamaño) y huellas de frenada tipo (recta, con desvío, derrape, moto) con su longitud.
+
+Todo se gira con las flechas de su barra (15°, 90°, invertir) y se arrastra. Al seleccionar una posición, su barra muestra «A3 · PC1» y permite cambiarla a «De paso», «PC» o «PF».
+
+**Aceptar el plano** pasa a 3D: cada vehículo o animal recorre sus posiciones en orden, llega al PC a la vez que el otro implicado, y del PC a la PF el movimiento lo decide la física del choque (conservación del momento, giro por impacto excéntrico, rozamiento). Antes, la app avisa de lo que falta o es dudoso (sin PC, sin PF, giros fuertes sin posiciones intermedias) con un botón para añadir la posición que falta; se puede seguir igualmente. «Plano 2D» vuelve a la edición en cualquier momento.
+
+Rendimiento: la escena solo se redibuja cuando algo cambia (cámara, edición, animación), no 60 veces por segundo; en el móvil se limita la resolución y el tamaño de las sombras. Materiales compartidos entre objetos, los contornos de las posiciones liberan su memoria al reconstruirse y el historial de deshacer comparte el terreno entre estados en lugar de copiarlo.
+
 ## Desarrollo
 
 ```bash
@@ -107,8 +121,8 @@ Despliegue gratuito en Firebase Hosting (plan Spark): `npx firebase-tools deploy
 
 ## Estructura
 
-- `src/model` — modelo de datos, historial y escenario de ejemplo.
-- `src/scene` — generación 3D: terreno, carreteras, ríos, elementos lineales, objetos, calcos, cielo y luz.
+- `src/model` — modelo de datos, historial, vías tipo (`roadKits.ts`) y escenario de ejemplo.
+- `src/scene` — generación 3D: terreno, carreteras, ríos, elementos lineales, objetos, animales, restos y manchas, calcos, cielo y luz.
 - `src/tools` — herramientas de edición.
 - `src/ui` — paneles (lista de escena, inspector, barra superior).
 - `src/io` — archivos y georreferenciación (UTM ETRS89, WMS del IGN).

@@ -40,6 +40,7 @@ export function sculptTool(ed: Editor): Tool {
     ring.visible = true;
   };
 
+  ed.vp.busy(() => !!active && !!at);
   ed.vp.onFrame((dt) => {
     if (!active || !at) return;
     const t = ed.world.terrain;
@@ -76,7 +77,7 @@ export function sculptTool(ed: Editor): Tool {
         return true;
       }
       if (o.mode === 'aplanar') o.target = ed.world.terrain.baseHeight(ev.ground.x, ev.ground.z);
-      ed.store.begin();
+      ed.store.begin(true);
       active = true;
       at = ev.ground;
       return true;
@@ -160,7 +161,7 @@ export function sculptTool(ed: Editor): Tool {
           {
             class: 'btn',
             onclick: () => {
-              ed.store.begin();
+              ed.store.begin(true);
               const t = ed.store.project.terrain;
               const n = t.segs + 1;
               const half = t.size / 2;

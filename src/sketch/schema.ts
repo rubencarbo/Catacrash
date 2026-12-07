@@ -115,7 +115,7 @@ Devuelve SOLO un objeto JSON (sin texto alrededor) con esta forma:
   "meters_per_px": número o null (solo si hay cotas o escala escritas que lo permitan calcular),
   "scale_evidence": texto o null (qué medida usaste),
   "roads": [{"name": texto o null, "kind": "convencional"|"secundaria"|"urbana"|"camino"|"autovia", "centerline": [[x,y], …] (eje de la calzada, de extremo a extremo del dibujo, con suficientes puntos para seguir curvas; en un cruce en T la vía secundaria termina en el eje de la principal), "width_px": anchura de borde a borde de la calzada, "lanes": número total de carriles, "main": true|false, "direction_note": texto o null}],
-  "vehicles": [{"label": "A", "type": "turismo"|"furgoneta"|"camion"|"autobus"|"moto"|"ciclomotor"|"bicicleta"|"peaton"|"suv", "description": texto breve, "positions": [{"tag": "A1", "role": "ini"|"mid"|"col"|"post"|"fin", "center": [x,y] (centro del rectángulo), "heading_deg": rumbo del frontal, "length_px": número, "width_px": número, "confidence": 0–1}]}],
+  "vehicles": [{"label": "A", "type": "turismo"|"furgoneta"|"camion"|"autobus"|"moto"|"ciclomotor"|"bicicleta"|"peaton"|"suv"|"perro"|"gato"|"conejo"|"zorro"|"jabali"|"ciervo"|"caballo"|"vaca" (animales también van aquí, con sus posiciones), "description": texto breve, "positions": [{"tag": "A1", "role": "ini"|"mid"|"col"|"post"|"fin", "center": [x,y] (centro del rectángulo), "heading_deg": rumbo del frontal, "length_px": número, "width_px": número, "confidence": 0–1}]}],
   "impact": [x,y] o null,
   "impacts_extra": [{"position": [x,y], "note": "B contra la farola"}],
   "skid_marks": [{"vehicle": "A", "points": [[x,y], …], "wheels": 2}],

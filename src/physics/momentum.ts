@@ -1,4 +1,5 @@
 import type { Pose, VehicleEntity } from '../model/types';
+import { onFoot } from '../vehicles/spec';
 import { MU, type SurfaceKind } from './sim';
 
 /**
@@ -20,7 +21,7 @@ const G = 9.81;
 const T_REACT = 0.8;
 
 export function vehicleMass(v: VehicleEntity) {
-  const extra = v.spec.tipo === 'peaton' ? 0 : Math.max(0, v.occupants - 1) * 75 + v.cargo;
+  const extra = onFoot(v.spec.tipo) ? 0 : Math.max(0, v.occupants - 1) * 75 + v.cargo;
   return Math.max(30, v.spec.masa + extra);
 }
 

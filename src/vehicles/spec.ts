@@ -3,7 +3,7 @@ import type { SpecKey, VehicleSpec, VehicleType } from '../model/types';
 /** Valores típicos por tipo de vehículo (m, kg). */
 interface Typical {
   label: string;
-  grupo: 'Turismos' | 'Comerciales e industriales' | 'Dos ruedas y otros';
+  grupo: 'Turismos' | 'Comerciales e industriales' | 'Dos ruedas y otros' | 'Animales';
   L: number;
   W: number;
   H: number;
@@ -40,9 +40,22 @@ export const TYPICAL: Record<VehicleType, Typical> = {
   bicicleta: { label: 'Bicicleta', grupo: 'Dos ruedas y otros', L: 1.75, W: 0.6, H: 1.05, batalla: 1.05, via: 0, volD: 0.35, masa: 13, rueda: 0.7, cdg: 0.55, reparto: 0.55, traccion: 'trasera' },
   patinete: { label: 'Patinete eléctrico', grupo: 'Dos ruedas y otros', L: 1.1, W: 0.45, H: 1.2, batalla: 0.85, via: 0, volD: 0.12, masa: 15, rueda: 0.22, cdg: 0.3, reparto: 0.5, traccion: 'trasera' },
   peaton: { label: 'Peatón', grupo: 'Dos ruedas y otros', L: 0.3, W: 0.5, H: 1.75, batalla: 0, via: 0, volD: 0, masa: 75, rueda: 0, cdg: 0.56, reparto: 0.5, traccion: 'trasera' },
+  perro: { label: 'Perro', grupo: 'Animales', L: 0.95, W: 0.3, H: 0.62, batalla: 0, via: 0, volD: 0, masa: 25, rueda: 0, cdg: 0.6, reparto: 0.5, traccion: 'trasera' },
+  gato: { label: 'Gato', grupo: 'Animales', L: 0.5, W: 0.16, H: 0.3, batalla: 0, via: 0, volD: 0, masa: 4.5, rueda: 0, cdg: 0.6, reparto: 0.5, traccion: 'trasera' },
+  conejo: { label: 'Conejo', grupo: 'Animales', L: 0.42, W: 0.17, H: 0.26, batalla: 0, via: 0, volD: 0, masa: 2, rueda: 0, cdg: 0.5, reparto: 0.5, traccion: 'trasera' },
+  zorro: { label: 'Zorro', grupo: 'Animales', L: 1.0, W: 0.22, H: 0.42, batalla: 0, via: 0, volD: 0, masa: 7, rueda: 0, cdg: 0.6, reparto: 0.5, traccion: 'trasera' },
+  jabali: { label: 'Jabalí', grupo: 'Animales', L: 1.5, W: 0.5, H: 0.95, batalla: 0, via: 0, volD: 0, masa: 90, rueda: 0, cdg: 0.6, reparto: 0.5, traccion: 'trasera' },
+  ciervo: { label: 'Ciervo', grupo: 'Animales', L: 1.95, W: 0.5, H: 1.35, batalla: 0, via: 0, volD: 0, masa: 150, rueda: 0, cdg: 0.65, reparto: 0.5, traccion: 'trasera' },
+  caballo: { label: 'Caballo', grupo: 'Animales', L: 2.4, W: 0.62, H: 1.65, batalla: 0, via: 0, volD: 0, masa: 500, rueda: 0, cdg: 0.65, reparto: 0.5, traccion: 'trasera' },
+  vaca: { label: 'Vaca', grupo: 'Animales', L: 2.4, W: 0.8, H: 1.45, batalla: 0, via: 0, volD: 0, masa: 600, rueda: 0, cdg: 0.6, reparto: 0.5, traccion: 'trasera' },
 };
 
 export const TWO_WHEELS: VehicleType[] = ['moto', 'ciclomotor', 'bicicleta', 'patinete'];
+export const ANIMALS: VehicleType[] = ['perro', 'gato', 'conejo', 'zorro', 'jabali', 'ciervo', 'caballo', 'vaca'];
+/** Peatones y animales: se mueven sin ruedas (sin derrape ni huellas) y sin ocupantes. */
+export const onFoot = (t: VehicleType) => t === 'peaton' || ANIMALS.includes(t);
+/** Velocidad típica (km/h) de quien va a pie o de un animal que cruza. */
+export const footSpeed = (t: VehicleType) => (t === 'peaton' ? 5 : t === 'caballo' || t === 'ciervo' ? 25 : t === 'jabali' || t === 'zorro' || t === 'perro' ? 18 : t === 'vaca' ? 5 : 12);
 
 const r2 = (v: number) => Math.round(v * 1000) / 1000;
 

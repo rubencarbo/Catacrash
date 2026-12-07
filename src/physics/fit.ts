@@ -1,4 +1,5 @@
 import type { DriverEvent, VehicleEntity } from '../model/types';
+import { onFoot } from '../vehicles/spec';
 import { frameAt, simulate, soloSpeedAt, type SimInput, type SimResult } from './sim';
 
 /**
@@ -106,13 +107,13 @@ export function skidLength(res: SimResult, veh: string): number {
  */
 export function usesImpactSpeed(v: VehicleEntity): boolean {
   const d = v.drive;
-  return !!d && d.sync && v.spec.tipo !== 'peaton' && d.events.some((e) => e.t < 0 && (e.action === 'frenar' || e.action === 'acelerar' || e.action === 'soltar'));
+  return !!d && d.sync && !onFoot(v.spec.tipo) && d.events.some((e) => e.t < 0 && (e.action === 'frenar' || e.action === 'acelerar' || e.action === 'soltar'));
 }
 
 export function candidateParams(v: VehicleEntity, start = -6, impactKmh: number | null = null): FitParam[] {
   const d = v.drive;
   if (!d) return [];
-  const ped = v.spec.tipo === 'peaton';
+  const ped = onFoot(v.spec.tipo);
   const out: FitParam[] =
     usesImpactSpeed(v) && impactKmh !== null
       ? [{ veh: v.id, kind: 'impact', min: 5, max: 160, value: impactKmh, label: 'Velocidad en el impacto', unit: 'km/h' }]

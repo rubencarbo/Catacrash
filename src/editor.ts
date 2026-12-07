@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { newId, type Store } from './model/store';
-import type { Entity, LinearType, MarkRole, OverlayEntity, PropEntity, VehicleEntity } from './model/types';
+import type { Entity, LinearType, MarkRole, OverlayEntity, PropEntity, VehicleEntity, VehicleSpec } from './model/types';
 import type { Viewport } from './scene/viewport';
 import type { World } from './scene/world';
 import { Handles, type HandleKind } from './tools/handles';
@@ -178,9 +178,12 @@ export class Editor {
     this.pointers.add(e.pointerId);
     this.cancelHold();
     if (e.button !== 0) return;
+    // colocando algo con un clic (paleta del plano): el clic es para eso, aunque caiga sobre otro elemento
+    if (this.pickOnce) return;
     // etiquetas y símbolos de la escena (A, A1, PC, señal…): pulsar y arrastrar mueve su elemento
     const tag = tgt.closest('[data-entity],[data-pc]') as HTMLElement | null;
-    if (tag && (this.tool.id === 'select' || this.touchMode) && this.pointers.size === 1) {
+    // (si se está colocando algo con un clic, la etiqueta no se queda el clic)
+    if (tag && !this.pickOnce && (this.tool.id === 'select' || this.touchMode) && this.pointers.size === 1) {
       e.preventDefault();
       if (this.grabTag(tag, e)) return;
     }
@@ -746,7 +749,7 @@ export class Editor {
       else if (tr !== null && t >= tr - 0.01) key = 'fin';
       else if (t < tc) key = 'mid';
       if (key) {
-        const names: Record<string, string> = { ini: '① inicial', col: '② en el choque', fin: '③ final', mid: 'intermedia' };
+        const names: Record<string, string> = { ini: 'de inicio', col: 'del choque (PC1)', fin: 'final (PF)', mid: 'de paso' };
         this.commitMark(e, key, pose);
         toast(`${e.label}: posición ${names[key]} fijada aquí.`);
         if (key !== 'mid') this.selectMark(e.id, key);
@@ -838,6 +841,10 @@ export class Editor {
   preparePhoto: ((blob: Blob, name: string) => Promise<void>) | null = null;
   /** Empieza a colocar una posición del croquis (① ② ③ o intermedia) de un vehículo. */
   placeMark: ((id: string, role: MarkRole) => void) | null = null;
+  /** Empieza a colocar un vehículo, peatón o animal nuevo con sus posiciones en orden (A1, A2…). */
+  addVehicle: ((spec: VehicleSpec) => void) | null = null;
+  /** Abre la paleta del plano 2D en una pestaña. */
+  openPalette: ((tab: 'vias' | 'vehiculos' | 'animales' | 'senales' | 'entorno' | 'restos') => void) | null = null;
   /** Empieza la calibración de escala de un calco (dos clics y la distancia real). */
   calibrateOverlay: ((id: string) => void) | null = null;
   /** Captura el próximo clic sobre el suelo (p. ej. fijar el punto de colisión). */

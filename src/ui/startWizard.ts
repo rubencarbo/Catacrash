@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Editor } from '../editor';
 import { demoProject } from '../model/demo';
 import { geoAt } from '../io/dem';
@@ -14,6 +15,7 @@ const CARD_ICONS = {
   photo: I('<path d="M6 15h8l3-4h14l3 4h8v24H6z"/><circle cx="24" cy="26" r="7"/>'),
   sketch: I('<path d="M8 40l6-2 22-22-4-4-22 22z"/><path d="M28 12l4 4"/><path d="M8 8c6 0 6 6 12 6s6-6 12-6"/>'),
   geo: I('<path d="M24 44s14-12.5 14-24a14 14 0 0 0-28 0c0 11.5 14 24 14 24z"/><circle cx="24" cy="20" r="5"/>'),
+  draw: I('<rect x="6" y="6" width="36" height="36" rx="3"/><path d="M18 6v36M30 6v36" stroke-dasharray="3 4"/><path d="M12 34l6-4 4 4 8-12"/><circle cx="34" cy="16" r="3"/>'),
   demo: I('<path d="M6 30l8-8 6 6 8-10 14 14"/><rect x="4" y="6" width="40" height="34" rx="3"/>'),
 };
 
@@ -136,6 +138,40 @@ export function openStartWizard(ed: Editor, opts: Opts = {}) {
   };
 
   const views: Record<string, () => void> = {
+    draw: () => {
+      clear(card);
+      card.append(
+        back(),
+        h('h2', {}, 'Croquis nuevo desde cero'),
+        h(
+          'ol',
+          { class: 'draw-steps' },
+          h('li', {}, h('b', {}, 'Vías: '), 'elige recta, curva, cruce, rotonda, incorporación o autovía; carriles, arcenes, aceras y mediana a tu medida.'),
+          h('li', {}, h('b', {}, 'Elementos: '), 'vehículos, peatones, animales, señales, árboles, farolas, mobiliario…; se mueven arrastrando y se giran con flechas.'),
+          h('li', {}, h('b', {}, 'Posiciones: '), 'cada vehículo o animal en A1, A2, A3…, marcando cuál es un choque (PC1, PC2…) y cuál la final (PF).'),
+          h('li', {}, h('b', {}, 'Vestigios: '), 'restos, objetos, manchas (aceite, gasóleo, agua, arena…) y huellas de frenada.'),
+          h('li', {}, h('b', {}, '3D: '), 'con «Aceptar plano → 3D» la app anima cada uno por sus posiciones con la física del choque. Puedes volver al plano cuando quieras.'),
+        ),
+        nameField(),
+        h(
+          'div',
+          { class: 'row end' },
+          h(
+            'button',
+            {
+              class: 'btn primary big',
+              onclick: () =>
+                start('vacio', () => {
+                  ed.vp.frameBox?.(new THREE.Box3(new THREE.Vector3(-60, 0, -60), new THREE.Vector3(60, 0, 60)));
+                  ed.openPalette?.('vias');
+                  toast('Empieza por la vía: elige el tipo y pulsa «Colocar en el plano».', 'info', 6000);
+                }),
+            },
+            'Empezar el croquis',
+          ),
+        ),
+      );
+    },
     tpl: () => {
       clear(card);
       card.append(back(), h('h2', {}, 'Empezar con una carretera tipo'), h('p', { class: 'muted' }, 'Elige el trazado más parecido al lugar: después puedes mover sus puntos, cambiar la sección, añadir carriles, aceras, muros o árboles.'), nameField(), tplPicker(), h('div', { class: 'row end' }, h('button', { class: 'btn primary big', onclick: () => start(tpl, () => toast('Escenario creado. Siguiente: añade el croquis o las fotos (paso 2) o coloca los vehículos (paso 3), arriba.', 'info', 7000)) }, 'Crear escenario')));
@@ -307,8 +343,8 @@ export function openStartWizard(ed: Editor, opts: Opts = {}) {
       h(
         'div',
         { class: 'start-grid' },
+        c('draw', 'Croquis nuevo desde cero', 'Dibuja el plano 2D: vías, vehículos, animales, señales, restos y huellas.', views.draw, 'primary'),
         c('sketch', 'Croquis + fotos del lugar', 'La app lee el croquis (y las fotos) y monta la escena en un plano 2D.', views.sketch, 'primary'),
-        c('tpl', 'Carretera tipo', 'Recta, curva, cruce en T o en X, glorieta… lista en un clic.', views.tpl),
         c('air', 'Captura aérea', 'Google Maps (satélite), ortofoto o plano. Se calca y se pone a escala.', views.air),
         c('photo', 'Fotos del lugar', 'Fotos a pie de calle o capturas de Street View, encajadas en 3D.', views.photo),
         c('geo', 'Lugar real (España)', 'Coordenadas o dirección: ortofoto y relieve del IGN.', views.geo),

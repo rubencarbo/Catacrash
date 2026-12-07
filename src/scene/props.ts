@@ -4,6 +4,7 @@ import type { Params } from '../model/types';
 import { colorMat, MAT } from './materials';
 import { SIGNS, signTextures, textTexture } from './signs';
 import { rng } from './utils';
+import { carPart, DEBRIS, debrisField, PARTS, roadObject, SHAPES, stain, STAINS } from './debris';
 
 /**
  * Catálogo de objetos puntuales. Todos se construyen por código a escala real (metros),
@@ -18,6 +19,8 @@ export interface PropDef {
   build: (P: Params, seed: number) => THREE.Object3D;
   /** Se apoya sobre la calzada (marcas viales) en lugar del terreno. */
   onSurface?: boolean;
+  /** Pegado al firme (manchas): siempre por encima del asfalto, como las marcas viales. */
+  flat?: boolean;
 }
 
 const n = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d);
@@ -843,6 +846,48 @@ export const CATALOG: Record<string, PropDef> = {
     ],
     defaults: { tipo: 'recto', largo: 5 },
     build: arrow,
+    onSurface: true,
+  },
+  mancha: {
+    label: 'Mancha en la calzada',
+    category: 'Restos y manchas',
+    fields: [
+      sel('tipo', 'Qué es', STAINS),
+      sel('forma', 'Forma', [
+        ['charco', 'Charco'],
+        ['reguero', 'Reguero (rastro)'],
+        ['salpicado', 'Salpicado'],
+      ]),
+      num('largo', 'Largo', 'm', 0.2, 60, 0.1),
+      num('ancho', 'Ancho', 'm', 0.2, 15, 0.1),
+    ],
+    defaults: { tipo: 'aceite', forma: 'charco', largo: 2, ancho: 1.2 },
+    build: stain,
+    onSurface: true,
+    flat: true,
+  },
+  restos: {
+    label: 'Restos del vehículo',
+    category: 'Restos y manchas',
+    fields: [sel('tipo', 'Qué restos', DEBRIS), num('largo', 'Largo de la zona', 'm', 0.3, 30, 0.1), num('ancho', 'Ancho de la zona', 'm', 0.3, 15, 0.1), num('cantidad', 'Cantidad de trozos', '', 5, 300, 1), color('color', 'Color de los plásticos')],
+    defaults: { tipo: 'mezcla', largo: 3, ancho: 2, cantidad: 40, color: '#222222' },
+    build: debrisField,
+    onSurface: true,
+  },
+  pieza: {
+    label: 'Pieza suelta del vehículo',
+    category: 'Restos y manchas',
+    fields: [sel('tipo', 'Pieza', PARTS), color('color', 'Color')],
+    defaults: { tipo: 'paragolpes', color: '#c62828' },
+    build: carPart,
+    onSurface: true,
+  },
+  objeto: {
+    label: 'Objeto en la vía',
+    category: 'Restos y manchas',
+    fields: [sel('forma', 'Forma', SHAPES), num('largo', 'Largo', 'm', 0.05, 10, 0.05), num('ancho', 'Ancho', 'm', 0.05, 5, 0.05), num('alto', 'Alto', 'm', 0.02, 4, 0.05), color('color', 'Color')],
+    defaults: { forma: 'caja', largo: 0.6, ancho: 0.4, alto: 0.4, color: '#a0703c' },
+    build: roadObject,
     onSurface: true,
   },
 };

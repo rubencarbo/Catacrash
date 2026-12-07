@@ -1,4 +1,5 @@
 import type { Editor } from '../editor';
+import { footSpeed, onFoot } from '../vehicles/spec';
 import type { RoadEntity, VehicleEntity } from '../model/types';
 import { laneRoute } from '../physics/lane';
 import { roadHeadings } from '../tools/dial';
@@ -16,7 +17,7 @@ export function giveMotion(ed: Editor, e: VehicleEntity, edit = true) {
   const apply = () => {
     e.drive = {
       path: laneRoute(ed.world, roadsOf(ed), e.x, e.z, e.heading),
-      speed: e.spec.tipo === 'peaton' ? 5 : 50,
+      speed: onFoot(e.spec.tipo) ? footSpeed(e.spec.tipo) : 50,
       sync: !!ed.store.project.impact,
       abs: true,
       events: [],
@@ -32,7 +33,7 @@ export function giveMotionAll(ed: Editor) {
   const list = ed.store.project.entities.filter((x): x is VehicleEntity => x.kind === 'vehicle' && !x.drive && !x.hidden);
   if (!list.length) return toast('Todos los vehículos tienen ya movimiento.');
   ed.store.edit(() => list.forEach((v) => giveMotion(ed, v, false)), { type: 'env' });
-  toast(`${list.map((v) => v.label).join(', ')}: ruta por su carril a ${list[0].spec.tipo === 'peaton' ? 5 : 50} km/h. Ajusta las velocidades en el inspector o con «Ajustar a los hechos».`);
+  toast(`${list.map((v) => v.label).join(', ')}: ruta por su carril a ${onFoot(list[0].spec.tipo) ? footSpeed(list[0].spec.tipo) : 50} km/h. Ajusta las velocidades en el inspector o con «Ajustar a los hechos».`);
 }
 
 /** Gira el vehículo u objeto para alinearlo con la vía (en el sentido más parecido al actual). */

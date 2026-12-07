@@ -207,7 +207,15 @@ export type VehicleType =
   | 'ciclomotor'
   | 'bicicleta'
   | 'patinete'
-  | 'peaton';
+  | 'peaton'
+  | 'perro'
+  | 'gato'
+  | 'conejo'
+  | 'zorro'
+  | 'jabali'
+  | 'ciervo'
+  | 'caballo'
+  | 'vaca';
 
 /** Origen de cada dato de la ficha. */
 export type SpecSource = 'catalogo' | 'ficha' | 'estimado' | 'generico';
@@ -363,6 +371,8 @@ export interface Pose {
   x: number;
   z: number;
   h: number;
+  /** Posición tras el primer choque en la que vuelve a chocar (PC2, PC3…). */
+  pc?: boolean;
 }
 
 export type MarkRole = 'ini' | 'col' | 'fin' | 'mid' | 'post';

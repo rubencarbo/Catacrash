@@ -9,7 +9,7 @@ import { roleOfKey } from '../physics/marks';
  * ha cambiado en la secuencia (velocidades, inicio, punto de colisión, coherencia).
  */
 
-const NAMES: Record<string, string> = { ini: '① Inicial', col: '② En el choque', fin: '③ Final', mid: 'Antes del choque', post: 'Después del choque' };
+const NAMES: Record<string, string> = { ini: 'Inicio', col: 'PC1 · en el choque', fin: 'PF · final', mid: 'De paso (antes del choque)', post: 'De paso (después del choque)' };
 const HELP: Record<string, string> = {
   post: 'Por dónde pasó después del primer choque (p. ej. donde golpeó otra cosa)',
   ini: 'Dónde estaba al empezar (cuando surgió el peligro)',
@@ -101,7 +101,7 @@ export function askVehicleDrop(ed: Editor, e: VehicleEntity, pose: Pose, suggest
         'label',
         { class: 'check pc-opt' },
         h('input', { type: 'checkbox', checked: true, onchange: (ev: Event) => (movePC = (ev.target as HTMLInputElement).checked) }),
-        'Si es la posición ②: mover también el punto de colisión (PC del croquis)',
+        'Si es la posición del choque (PC1): mover también el punto de colisión',
       )
     : null;
 
@@ -162,9 +162,9 @@ export function markDropped(ed: Editor, e: VehicleEntity, key: string, pose: Pos
     h(
       'div',
       { class: 'help-card move-card' },
-      h('h2', {}, `Has movido la posición ② de ${e.label}`),
+      h('h2', {}, `Has movido la posición del choque (PC1) de ${e.label}`),
       h('p', { class: 'muted' }, 'El punto de colisión (PC) lo marcaba el croquis. ¿Se mueve también?'),
-      h('button', { class: 'move-opt suggested', onclick: () => (close(), go(false)) }, h('b', {}, 'Sí, el PC pasa a donde se tocan ahora'), h('small', {}, 'Se deduce de las posiciones ② de los vehículos')),
+      h('button', { class: 'move-opt suggested', onclick: () => (close(), go(false)) }, h('b', {}, 'Sí, el PC pasa a donde se tocan ahora'), h('small', {}, 'Se deduce de las posiciones de choque de los vehículos')),
       h('button', { class: 'move-opt', onclick: () => (close(), go(true)) }, h('b', {}, 'No, mantener el PC del croquis'), h('small', {}, 'Solo cambia dónde estaba este vehículo')),
       h(
         'div',

@@ -10,7 +10,8 @@ export type Change =
 type Listener = (c: Change) => void;
 type SelListener = (s: Selection | null) => void;
 
-const MAX_UNDO = 60;
+const MAX_UNDO = 80;
+const EMPTY = new Float32Array(0);
 
 let idCounter = 0;
 export function newId(prefix = 'e'): ID {
@@ -53,16 +54,32 @@ export class Store {
 
   // ---------- historial ----------
   /** Abre una transacción: guarda el estado previo (solo la primera vez). */
-  begin() {
-    if (!this.pending) this.pending = structuredClone(this.project);
+  begin(terrain = false) {
+    if (this.pending) {
+      // la transacción ya abierta va a tocar el relieve: su copia necesita un relieve propio
+      if (terrain && this.pending.terrain.base === this.project.terrain.base) this.pending.terrain = { ...this.pending.terrain, base: this.project.terrain.base.slice() };
+      return;
+    }
+    // El relieve (varios MB) se comparte entre pasos del historial: solo se copia cuando la
+    // edición lo modifica en el sitio (esculpir). Ahorra memoria y tiempo en cada cambio.
+    const p = this.project;
+    const base = p.terrain.base;
+    p.terrain.base = EMPTY;
+    try {
+      this.pending = structuredClone(p);
+    } finally {
+      p.terrain.base = base;
+    }
+    this.pending.terrain.base = terrain ? base.slice() : base;
   }
   /** Cierra la transacción y la apila en el historial. */
   end() {
     if (!this.pending) return;
     this.undoStack.push(this.pending);
-    // Con terrenos grandes cada paso ocupa varios MB: se limita la memoria total (~150 MB).
-    const bytes = this.project.terrain.base.byteLength + 200_000;
-    const max = Math.max(8, Math.min(MAX_UNDO, Math.floor(150e6 / bytes)));
+    // Los pasos que guardan su propio relieve ocupan varios MB: se limita la memoria total (~150 MB).
+    const own = this.undoStack.filter((q, i) => i === 0 || q.terrain.base !== this.undoStack[i - 1].terrain.base).length;
+    const bytes = this.project.terrain.base.byteLength;
+    const max = own * bytes > 150e6 ? Math.max(8, this.undoStack.length - 1) : MAX_UNDO;
     while (this.undoStack.length > max) this.undoStack.shift();
     this.redoStack = [];
     this.pending = null;

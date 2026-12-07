@@ -1,6 +1,8 @@
 import type { Editor } from '../editor';
 import type { Player } from '../anim/player';
+import * as THREE from 'three';
 import { demoProject } from '../model/demo';
+import { templateProject } from '../model/templates';
 import type { VehicleEntity } from '../model/types';
 import { clear, h, toast } from './dom';
 import { openReport } from './reportDialog';
@@ -266,6 +268,16 @@ function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () => void;
   const openMenu = () =>
     showSheet(
       h('h3', {}, 'Catacrash'),
+      item(IC.example, 'Croquis nuevo desde cero', 'Vías, vehículos, animales, señales, restos y huellas', () => {
+        closeSheet();
+        const p = templateProject('vacio', 'convencional', 'Croquis nuevo');
+        p.stage = 'plano';
+        store.load(p, new Map());
+        setTimeout(() => {
+          ed.vp.frameBox(new THREE.Box3(new THREE.Vector3(-40, 0, -40), new THREE.Vector3(40, 0, 40)));
+          ed.openPalette?.('vias');
+        }, 300);
+      }),
       item(IC.camera, 'Fotografiar un croquis', 'La app lo lee y monta la escena', () => fileInput(true)),
       item(IC.image, 'Croquis desde la galería', 'Foto o captura que ya tienes', () => fileInput(false)),
       item(IC.report, 'Informe del accidente', 'Cronología, factores y conclusión', () => (closeSheet(), openReport(ed))),
@@ -276,7 +288,7 @@ function buildMobileUI(ed: Editor, player: Player, opts: { openFile: () => void;
         setTimeout(() => ed.frameAll(), 300);
       }),
       item(IC.file, 'Abrir un escenario guardado', 'Archivo .json hecho en el ordenador', () => (closeSheet(), opts.openFile())),
-      h('p', { class: 'muted m-note' }, 'Gestos: un dedo gira la vista, dos dedos acercan y desplazan. Toca un vehículo para ver sus datos. Mantén el dedo quieto sobre un vehículo, señal o elemento hasta que vibre y arrástralo para moverlo. Dibujar el lugar se hace en el ordenador.'),
+      h('p', { class: 'muted m-note' }, 'Gestos: un dedo gira la vista, dos dedos acercan y desplazan. Toca un vehículo para ver sus datos. Mantén el dedo quieto sobre un vehículo, señal o elemento hasta que vibre y arrástralo para moverlo.'),
     );
 
   // ---------- eventos ----------

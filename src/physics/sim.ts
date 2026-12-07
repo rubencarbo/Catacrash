@@ -1,5 +1,5 @@
 import type { DamageSide, DamageZone, DriverEvent, VehicleEntity } from '../model/types';
-import { TWO_WHEELS } from '../vehicles/spec';
+import { onFoot, TWO_WHEELS } from '../vehicles/spec';
 import { Path } from './path';
 
 /**
@@ -189,8 +189,8 @@ class Body {
     this.e = e;
     this.id = e.id;
     const sp = e.spec;
-    this.kind = !e.drive ? 'static' : sp.tipo === 'peaton' ? 'ped' : TWO_WHEELS.includes(sp.tipo) ? 'two' : 'car';
-    const extra = sp.tipo === 'peaton' ? 0 : Math.max(0, e.occupants - 1) * 75 + e.cargo;
+    this.kind = !e.drive ? 'static' : onFoot(sp.tipo) ? 'ped' : TWO_WHEELS.includes(sp.tipo) ? 'two' : 'car';
+    const extra = onFoot(sp.tipo) ? 0 : Math.max(0, e.occupants - 1) * 75 + e.cargo;
     this.m = Math.max(30, sp.masa + extra);
     this.Iz = Math.max(5, sp.inercia * (this.m / Math.max(1, sp.masa)));
     this.L = Math.max(0.3, sp.L);
@@ -202,7 +202,7 @@ class Body {
     this.cgAhead = this.L / 2 - cgFromFront;
     this.abs = e.drive?.abs ?? true;
     const tw = Math.min(0.3, Math.max(0.1, sp.W * 0.11));
-    if (sp.tipo === 'peaton') return;
+    if (onFoot(sp.tipo)) return;
     if (this.kind === 'two' || (this.kind === 'static' && TWO_WHEELS.includes(sp.tipo))) {
       this.wheels.push({ lf: this.a, lr: 0, front: true, driven: false, width: tw, strip: null, sliding: false });
       this.wheels.push({ lf: -this.b, lr: 0, front: false, driven: true, width: tw, strip: null, sliding: false });

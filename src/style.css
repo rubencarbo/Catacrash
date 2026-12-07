@@ -26,6 +26,8 @@ body {
   margin: 0;
   height: 100%;
   background: var(--bg);
+  /* explícito: la página que aloja la app puede imponer otro color de letra */
+  color: var(--text);
   overflow: hidden;
 }
 
@@ -620,6 +622,7 @@ input[type='range'] {
 }
 .help-card {
   background: var(--panel);
+  color: var(--text);
   border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 20px 24px;
@@ -3385,4 +3388,171 @@ textarea {
 }
 .label.ghost-tag.mark-mid {
   border-color: var(--m-mid);
+}
+
+/* ---------- croquis desde cero: paleta por pestañas ---------- */
+.pp-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 -4px 10px;
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.pp-tab {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cfd4d9;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pp-tab:hover {
+  background: #ffffff0d;
+}
+.pp-tab.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.kit-grid {
+  grid-template-columns: repeat(7, 1fr);
+  margin: 6px 0 10px;
+}
+.kit-grid .tpl strong {
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.2;
+}
+.kit-grid .tpl-svg svg {
+  width: 40px;
+  height: 40px;
+}
+.kit-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+.kit-f {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #dfe3e7;
+}
+.kit-f > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.kit-f input {
+  width: 64px;
+  background: #0e1013;
+  color: #fff;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.kit-f select {
+  background: #0e1013;
+  color: #fff;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 4px;
+  max-width: 150px;
+}
+.kit-f small {
+  color: #aab1b8;
+}
+.kit-rumbo {
+  min-width: 34px;
+  text-align: center;
+}
+.plano-palette .pp-title {
+  color: #aab1b8;
+}
+.plano-palette .row.end {
+  margin: 0 0 10px;
+}
+.draw-steps {
+  margin: 10px 0 14px;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+.draw-steps li {
+  margin-bottom: 4px;
+}
+/* etiquetas de posición: de paso, choque (PC) y final (PF) */
+.seq-tags {
+  display: inline-flex !important;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.seq-tag.on.tag-paso,
+.qb-chip.on.tag-paso {
+  background: var(--m-mid);
+  border-color: var(--m-mid);
+  color: #fff;
+}
+.seq-tag.on.tag-pc,
+.qb-chip.on.tag-pc {
+  background: var(--m-col);
+  border-color: var(--m-col);
+  color: #fff;
+}
+.seq-tag.on.tag-pf,
+.qb-chip.on.tag-pf {
+  background: var(--m-fin);
+  border-color: var(--m-fin);
+  color: #fff;
+}
+.qb-chip.tag-paso,
+.qb-chip.tag-pc,
+.qb-chip.tag-pf {
+  width: auto;
+  border-radius: 13px;
+  padding: 0 9px;
+}
+.qb-chip.tag-pc {
+  border-color: var(--m-col);
+}
+.qb-chip.tag-pf {
+  border-color: var(--m-fin);
+}
+.accept-warn li .btn {
+  margin-left: 8px;
+}
+@media (max-width: 900px) {
+  .kit-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.kit-f.kit-rot {
+  grid-column: 1 / -1;
+}
+.kit-f.kit-rot > span:first-child {
+  flex: none;
+  margin-right: 6px;
+}
+.kit-f .btn.small {
+  white-space: nowrap;
+}
+body.mobile .kit-grid {
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+}
+body.mobile .kit-form {
+  grid-template-columns: 1fr;
+}
+body.mobile .pb-body {
+  max-height: calc(100vh - 220px);
+}
+body.mobile .pp-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+body.mobile .pp-tab {
+  padding: 6px 10px;
 }

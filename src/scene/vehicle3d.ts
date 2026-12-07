@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildAnimal, isAnimalType } from './animals';
 import type { DamageZone, VehicleEntity, VehicleSpec, VehicleType } from '../model/types';
 import { colorMat } from './materials';
 
@@ -884,6 +885,7 @@ export function buildVehicle(e: VehicleEntity): THREE.Group {
   const sp = e.spec;
   let body: THREE.Group;
   if (sp.tipo === 'peaton') body = buildPedestrian(sp, e.color);
+  else if (isAnimalType(sp.tipo)) body = buildAnimal(sp);
   else if (sp.tipo === 'moto' || sp.tipo === 'ciclomotor' || sp.tipo === 'bicicleta' || sp.tipo === 'patinete') body = buildTwoWheeler(sp, e.color, e.occupants);
   else if (sp.tipo === 'camion' || sp.tipo === 'tractora') body = buildTruck(sp, e.color, e.plate);
   else body = buildCar(sp, e.color, e.plate);
