@@ -3331,3 +3331,58 @@ body.mobile .quick-bar .qb-btn {
   width: 100%;
   border-radius: 6px;
 }
+
+/* botones y campos: el color del texto no se hereda solo en todos los navegadores */
+button,
+input,
+select,
+textarea {
+  color: var(--text);
+  font: inherit;
+}
+input,
+select,
+textarea {
+  background-color: var(--panel-2);
+}
+.btn.primary,
+.qb-btn.text,
+.m-play,
+.m-fab.on {
+  color: var(--accent-ink);
+}
+/* etiquetas con línea de unión */
+.callout-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.callout-lines .cl-halo {
+  stroke: #000a;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.callout-lines .cl-line {
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.callout-lines .cl-dot {
+  stroke: #000;
+  stroke-width: 1;
+}
+.labels-layer .label.callout {
+  border-width: 2px;
+  border-style: solid;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px #0008;
+}
+.labels-layer .label.vehicle.callout {
+  border-color: var(--chip, #fff);
+}
+.labels-layer .label.pc-tag.callout {
+  border-color: #ff8a80;
+}
+.label.ghost-tag.mark-mid {
+  border-color: var(--m-mid);
+}

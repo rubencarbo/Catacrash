@@ -153,6 +153,12 @@ export class Viewport {
     for (const cb of this.frameCbs) cb(dt);
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    for (const cb of this.afterCbs) cb();
+  }
+  private afterCbs: (() => void)[] = [];
+  /** Después de dibujar (p. ej. para recolocar etiquetas). */
+  afterRender(cb: () => void) {
+    this.afterCbs.push(cb);
   }
 
   /** Coordenadas normalizadas de un evento de puntero. */

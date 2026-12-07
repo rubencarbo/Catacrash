@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Change, Store } from '../model/store';
 import type { AreaEntity, Entity, LinearEntity, MarkRole, OverlayEntity, PropEntity, RiverEntity, RoadEntity, RoundaboutEntity, VehicleEntity } from '../model/types';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { Callouts } from './callouts';
 import { buildVehicle } from './vehicle3d';
 import { buildSkids, type Skids } from '../anim/skids';
 import { frameAt, simulate, type Frame, type Obstacle, type SimInput, type SimResult, type SurfaceKind } from '../physics/sim';
@@ -48,6 +49,9 @@ export class World {
     readonly vp: Viewport,
   ) {
     vp.scene.add(this.root);
+    // etiquetas separadas de los objetos, con línea de unión y sin solaparse
+    this.callouts = new Callouts(vp.camera, vp.labels.domElement);
+    vp.afterRender(() => this.callouts.update());
     this.createTerrain();
     this.rebuildAll();
     store.on((c) => this.onChange(c));
@@ -328,6 +332,7 @@ export class World {
   sim: SimResult | null = null;
   private skids = new Map<string, Skids>();
   private ghosts = new Map<string, THREE.Object3D>();
+  callouts!: Callouts;
   /** Capas que se pueden ocultar: posiciones del croquis (① ② ③ y PC) y marcas viales. */
   layers = loadLayers();
   private impactMarker: THREE.Object3D | null = null;
@@ -524,6 +529,8 @@ export class World {
     lbl.position.set(0, e.spec.H + 0.9, 0);
     lbl.userData.isLabel = true;
     wrap.add(lbl);
+    wrap.userData.footprint = { L: e.spec.L, W: e.spec.W, H: e.spec.H };
+    this.callouts.add(lbl);
     // Huellas reales de la simulación
     const old = this.skids.get(e.id);
     if (old) {
@@ -616,6 +623,8 @@ export class World {
     const lbl = new CSS2DObject(div);
     lbl.position.set(0, sp.H + 0.3, 0);
     g.add(lbl);
+    g.userData.footprint = { L: sp.L, W: sp.W, H: sp.H };
+    this.callouts.add(lbl);
     g.userData.ghostOf = e.id;
     g.traverse((c) => (c.userData.entityId = e.id));
     g.position.set(pose.x, this.surfaceHeight(pose.x, pose.z), pose.z);
@@ -704,6 +713,7 @@ export class World {
       const lbl = new CSS2DObject(div);
       lbl.position.set(0.9, 0.3, -0.9);
       g.add(lbl);
+      this.callouts.add(lbl);
       g.position.set(ip.x, this.surfaceHeight(ip.x, ip.z) + 0.05, ip.z);
       g.userData.collision = ip.id;
       all.add(g);
